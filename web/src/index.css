@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mud: ui-monospace, "Cascadia Code", "SF Mono", "Noto Sans SC", monospace;
+}
+
+html {
+  height: 100%;
+  max-height: 100svh;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  height: 100%;
+  max-height: 100svh;
+  overflow: hidden;
+  @apply bg-zinc-950 text-zinc-100 antialiased;
+  font-family: var(--font-mud);
+}
+
+#root {
+  height: 100%;
+  min-height: 0;
+  max-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
