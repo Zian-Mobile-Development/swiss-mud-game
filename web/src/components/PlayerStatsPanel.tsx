@@ -2,6 +2,8 @@ import type { PlayerMudStats } from '@/types/player'
 
 type Props = {
   stats: PlayerMudStats
+  /** wield / unwield 摘要，如「手持长剑」或「徒手」 */
+  weaponSummary?: string
 }
 
 /**
@@ -38,7 +40,7 @@ function vitalBar(
   )
 }
 
-export function PlayerStatsPanel({ stats }: Props) {
+export function PlayerStatsPanel({ stats, weaponSummary }: Props) {
   const pot = stats.potential - stats.learned_points
   const foodPct =
     stats.max_food > 0
@@ -57,6 +59,11 @@ export function PlayerStatsPanel({ stats }: Props) {
       <p className="text-[10px] leading-snug text-zinc-600">
         下栏数字为「当前 / 有效上限」；条为当前占有效上限。气血有效上限仅在被兵刃所伤时降低，瘀伤等只扣当前。
       </p>
+      {weaponSummary ? (
+        <p className="text-[11px] font-mono text-amber-200/85">
+          兵器：{weaponSummary}
+        </p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         {vitalBar('精力 · gin', stats.gin, stats.eff_gin, stats.max_gin)}
         {vitalBar('气血 · kee', stats.kee, stats.eff_kee, stats.max_kee)}

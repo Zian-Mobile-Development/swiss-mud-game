@@ -26,6 +26,7 @@ import {
 } from '@/lib/playerKeeDamage'
 import type { AdvancePerformContext } from './types'
 import { DUMMY_ID } from '@/lib/combatDummy'
+import { HIR, HIY, NOR } from '@/lib/mudAnsi'
 
 const FALLBACK_NAME = '木人桩'
 
@@ -101,9 +102,9 @@ function openingMessage(
   targetName: string,
 ): string {
   if (extra <= 162) {
-    return `你凶性大发，手中的${weaponName}狂风暴雨般地向${targetName}卷来!`
+    return `${HIY}\n你${HIY}凶性大发，手中的${weaponName}${HIY}狂风暴雨般地向${targetName}${HIY}卷来! ${NOR}`
   }
-  return `你的剑式陡然变得奇诡而狠辣，凌厉的剑光仿佛狂岚中飞卷的砂石，挟带着如同夜枭尖鸣般的锐啸之声指向${targetName}的诸身要穴！`
+  return `${HIY}\n你${HIY}的剑式陡然变得奇诡而狠辣，凌厉的剑光仿佛狂岚中飞卷的砂石，挟\n带着如同夜枭尖鸣般的锐啸之声指向${targetName}${HIY}的诸身要穴！\n ${NOR}`
 }
 
 function defeatLine(opponentId: string, name: string): string {
@@ -124,6 +125,7 @@ export function resolveSharenRumaExchange(
   let nextPlayer = { ...ctx.player }
   const targetName = ctx.combat.opponentName ?? FALLBACK_NAME
   const dummyStyle = ctx.combat.opponentId === DUMMY_ID
+  const weaponName = ctx.weaponDisplay.weapon
 
   if (
     nextPlayer.sharen_ruma_ready_at != null &&
@@ -138,7 +140,6 @@ export function resolveSharenRumaExchange(
   }
 
   const extra = skillBook.levels['sharen-sword'] ?? 0
-  const weaponName = '长剑'
 
   let damages: number
   if (extra <= 162) {
@@ -160,10 +161,10 @@ export function resolveSharenRumaExchange(
   for (let i = 1; i <= lmt && hp > 0; i++) {
     let cry: string
     if (extra <= 162) {
-      cry = `第${chineseSwordIndex(i)}剑！`
+      cry = `${HIR}第${chineseSwordIndex(i)}剑！${NOR}`
     } else {
       const idx = (i - 1) * 3 + randInt(0, 2)
-      cry = `${WHERE[idx] ?? '要穴'}！`
+      cry = `${HIR}${WHERE[idx] ?? '要穴'}！${NOR}`
     }
 
     const hit = resolvePlayerAttackHit({

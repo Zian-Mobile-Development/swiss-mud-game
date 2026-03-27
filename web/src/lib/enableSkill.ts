@@ -83,6 +83,52 @@ function mergeSkillUsage(
 }
 
 /**
+ * 与特技 enable 检查一致：多 usage 时取本顺序中第一个命中的通道（如太极剑法 sword 先于 parry）。
+ */
+export const PERFORM_ENABLE_CHANNEL_ORDER = [
+  'sword',
+  'blade',
+  'unarmed',
+  'spear',
+  'staff',
+  'whip',
+  'hammer',
+  'axe',
+  'fork',
+  'dagger',
+  'throwing',
+  'musket',
+  'force',
+  'parry',
+  'dodge',
+  'move',
+  'iron-cloth',
+  'theorem',
+] as const
+
+/** 用于 UI 点击 enable：与 perform 判定同一通道优先级 */
+export function getPrimaryEnableChannelForSkill(
+  catalog: SkillsPayload | null,
+  skillId: string,
+): string | null {
+  const merged = mergeSkillUsage(catalog, skillId)
+  for (const ch of PERFORM_ENABLE_CHANNEL_ORDER) {
+    if (merged[ch] && merged[ch] >= 1) return ch
+  }
+  return null
+}
+
+/** 可 enable 的高级武功（非 basic、且至少有一条有效 usage 通道） */
+export function isAdvanceEnableSkill(
+  catalog: SkillsPayload | null,
+  skillId: string,
+): boolean {
+  if (!catalog) return false
+  if (isBasicSkillInCatalog(catalog, skillId)) return false
+  return getPrimaryEnableChannelForSkill(catalog, skillId) != null
+}
+
+/**
  * 特技必须来自当前 enable 到对应通道上的武功（如 enable sword taiji-sword 则不可 perform sharen-sword 的招式）。
  * 按通道优先级只检查第一个命中的 usage 通道（剑法特技只看 sword）。
  */
@@ -94,28 +140,7 @@ export function getPerformEnableBlockMessage(
   const merged = mergeSkillUsage(catalog, performSkillId)
   if (Object.keys(merged).length === 0) return null
 
-  const ORDER = [
-    'sword',
-    'blade',
-    'unarmed',
-    'spear',
-    'staff',
-    'whip',
-    'hammer',
-    'axe',
-    'fork',
-    'dagger',
-    'throwing',
-    'musket',
-    'force',
-    'parry',
-    'dodge',
-    'move',
-    'iron-cloth',
-    'theorem',
-  ] as const
-
-  for (const ch of ORDER) {
+  for (const ch of PERFORM_ENABLE_CHANNEL_ORDER) {
     if (!merged[ch] || merged[ch] < 1) continue
     const mapped = book.enableMap[ch]
     if (mapped !== performSkillId) {

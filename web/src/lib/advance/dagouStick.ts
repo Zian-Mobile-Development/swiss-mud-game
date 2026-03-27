@@ -3,10 +3,16 @@
  *
  * - 绊字诀：busy，成则击倒式伤害并免反击；败则改为一记 perform 伤害
  * - 戳字诀：单记高伤 TYPE_PERFORM
- * - 天下无狗：对敌多段（此处仅木人桩，合为 2～3 段总伤）
+ * - 天下无狗：对敌多段（此处仅木人桩，合为 2～3 段总伤）；ANSI 对齐 tianxiawugou.c（HIR / HIY）
  * - 挑字诀：busy 挑器 / 下盘（无武器木人桩按棒法连攻简化）
  * - 引字诀：劲力牵引，成则重击，败则被化开
  */
+import { HIR, HIY, NOR } from '@/lib/mudAnsi'
+import {
+  pickLimb,
+  weaponDisplayForSkill,
+  type WeaponDisplay,
+} from '@/lib/skillCombat'
 import type { SkillPerformEntry } from '@/lib/skillPerform'
 import type { LogLine } from '@/types/logLine'
 import type { TaijiPerformResolution } from './taijiSword'
@@ -41,9 +47,11 @@ export function resolveDagouPerform(params: {
   skillLevel: number
   combatExp: number
   opponentName: string
+  weaponDisplay?: WeaponDisplay | null
 }): TaijiPerformResolution | null {
-  const { entry, skillLevel, combatExp, opponentName } = params
+  const { entry, skillLevel, combatExp, opponentName, weaponDisplay } = params
   const id = entry.id
+  const wName = () => weaponDisplayForSkill(DAGOU_STICK_SKILL_ID, weaponDisplay).weapon
 
   if (id === 'chuozijue') {
     const base = strikeBase(skillLevel, combatExp)
@@ -113,19 +121,15 @@ export function resolveDagouPerform(params: {
     const base = strikeBase(skillLevel, combatExp) + skillLevel * 2
     const per = Math.max(1, Math.floor((base * 1.38) / n))
     const total = per * n
-    const lines: LogLine[] = [
-      L(
-        `你低喝一声「天下无狗」，内力聚于棒上，满天棍影昏天黑地盖向${opponentName}！`,
-        'perform',
-      ),
-    ]
-    const hitMsg = [
-      '棒影直取要害，势如疯虎！',
-      '第二式棍势连环，封死退路！',
-      '最后一记横扫千军，劲风扑面！',
-    ]
+    const w = wName()
+    /** message_vision：HIR … weapon->name() … HIR … NOR（tianxiawugou.c） */
+    const openLine = `${HIR}你低喝一声『天下无狗』，内力聚于手中的${w}，${w}${HIR}化成满天棍影，\n昏天黑地盖向周围每一个人！\n${NOR}`
+    const lines: LogLine[] = [L(openLine, 'perform')]
+    /** do_attack TYPE_PERFORM：HIY$N…$w…$n…$l（同上 .c 循环） */
     for (let i = 0; i < n; i++) {
-      lines.push(L(hitMsg[Math.min(i, hitMsg.length - 1)]!, 'perform'))
+      const limb = pickLimb()
+      const hitLine = `${HIY}你${HIY}手中的${w}${HIY}直取${opponentName}${HIY}的${limb}！！${NOR}`
+      lines.push(L(hitLine, 'perform'))
     }
     return {
       lines,

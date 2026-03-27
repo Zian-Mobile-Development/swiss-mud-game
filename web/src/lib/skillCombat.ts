@@ -1,5 +1,8 @@
+import { HIG, NOR } from '@/lib/mudAnsi'
 import { getSkillDisplayName } from '@/lib/skillCatalog'
 import type { SkillsPayload } from '@/types/mud'
+
+const ESC = '\u001b'
 
 /** skills.json 中 action 数组的一项（与 extract-skills 一致） */
 export type SkillActionRow = {
@@ -94,14 +97,22 @@ export function rollDamageFromAction(
   return Math.max(1, Math.floor(baseDamage * tier * jitter))
 }
 
-/**
- * 按武功 id 选 $w/$v（与 action 字符串里的兵刃占位符一致）。
- * enable 到杀人剑法、太极剑法等进阶剑法时与普通拳脚区分。
- */
-export function weaponDisplayForSkill(skillId: string): {
+export type WeaponDisplay = {
   weapon: string
   verbWeapon: string
-} {
+}
+
+/**
+ * 按武功 id 选 $w/$v（与 action 字符串里的兵刃占位符一致）。
+ * 若传入 `wielded`（来自 query_temp("weapon") / wield），优先用持兵名称。
+ */
+export function weaponDisplayForSkill(
+  skillId: string,
+  wielded?: WeaponDisplay | null,
+): WeaponDisplay {
+  if (wielded) {
+    return wielded
+  }
   if (skillId === 'unarmed') {
     return { weapon: '双拳', verbWeapon: '拳' }
   }
@@ -110,6 +121,10 @@ export function weaponDisplayForSkill(skillId: string): {
   }
   if (/blade|dao|刀/.test(skillId)) {
     return { weapon: '长刀', verbWeapon: '刀' }
+  }
+  /** 打狗棒法等：id 为 *-stick，LPC 里不是 *staff 子串 */
+  if (/-stick$/.test(skillId)) {
+    return { weapon: '长棍', verbWeapon: '棍' }
   }
   if (/staff|gun|棍|枪|spear/.test(skillId)) {
     return { weapon: '长棍', verbWeapon: '棍' }
@@ -137,22 +152,29 @@ export function resolvePlayerAttackHit(input: {
   skillLevel: number
   combatExp: number
   victimName: string
+  /** 持兵时覆盖 $w/$v；徒手时通常不传，由 weaponDisplayForSkill(unarmed) 决定 */
+  weaponDisplay?: WeaponDisplay | null
 }): PlayerAttackHitResult {
-  const { catalog, skillId, skillLevel, combatExp, victimName } = input
+  const { catalog, skillId, skillLevel, combatExp, victimName, weaponDisplay } =
+    input
   const limb = pickLimb()
   const rows = getSkillActionRows(catalog, skillId)
   if (rows && rows.length > 0) {
     const row = pickUnlockedAction(rows, skillLevel)
     const dmg = rollDamageFromAction(row.damage, skillLevel)
     const damageType = row.damage_type ?? '伤害'
-    const w = weaponDisplayForSkill(skillId)
-    const narrative = substituteMudCombatPlaceholders(row.action, {
+    const w = weaponDisplayForSkill(skillId, weaponDisplay)
+    let narrative = substituteMudCombatPlaceholders(row.action, {
       attacker: '你',
       victim: victimName,
       weapon: w.weapon,
       verbWeapon: w.verbWeapon,
       limb,
     })
+    /** 无内嵌 ANSI 的 action（多数 .c 未写 HIG 等）→ 与 combatd 高亮一致的一层 HIG */
+    if (!narrative.includes(ESC)) {
+      narrative = `${HIG}${narrative}${NOR}`
+    }
     return {
       dmg,
       damageType,
@@ -168,10 +190,14 @@ export function resolvePlayerAttackHit(input: {
       Math.floor(combatExp / 60_000) +
       randInt(6, 28),
   )
+  let narrative = `你一招「${skillName}」出手，打向${victimName}的${limb}。`
+  if (!narrative.includes(ESC)) {
+    narrative = `${HIG}${narrative}${NOR}`
+  }
   return {
     dmg,
     damageType: '瘀伤',
-    narrative: `你一招「${skillName}」出手，打向${victimName}的${limb}。`,
+    narrative,
     limb,
     fromSkillActionTable: false,
   }

@@ -1,27 +1,66 @@
 import type { PlayerSkillBook } from '@/types/player'
 import type { SkillsPayload } from '@/types/mud'
+import { renderAnsiToReact } from '@/lib/ansiRender'
 import { getSkillDisplayName, getSkillType } from '@/lib/skillCatalog'
+import {
+  getSkillActionRows,
+  substituteMudCombatPlaceholders,
+  weaponDisplayForSkill,
+} from '@/lib/skillCombat'
 import {
   isLearnedPotFull,
   skillLevelDescription,
 } from '@/lib/skillLevels'
 import { getPerformEntries } from '@/lib/skillPerform'
+import { isAdvanceEnableSkill } from '@/lib/enableSkill'
+
+const ESC = '\u001b'
+
+/** 已学武功中第一条带 ANSI 的 action，供侧栏展示（与 map/skills.json / ansi.h 一致） */
+function firstColoredActionLine(
+  catalog: SkillsPayload | null,
+  skillIds: string[],
+): { skillId: string; text: string } | null {
+  if (!catalog) return null
+  for (const id of skillIds) {
+    const rows = getSkillActionRows(catalog, id)
+    const row = rows?.find((r) => r.action.includes(ESC))
+    if (!row) continue
+    const w = weaponDisplayForSkill(id)
+    const text = substituteMudCombatPlaceholders(row.action, {
+      attacker: '你',
+      victim: '对手',
+      weapon: w.weapon,
+      verbWeapon: w.verbWeapon,
+      limb: '胸口',
+    })
+    return { skillId: id, text }
+  }
+  return null
+}
 
 type Props = {
   book: PlayerSkillBook
   catalog: SkillsPayload | null
+  /** 仅对可 enable 的高级武功行生效（对应 enable &lt;通道&gt; &lt;武功&gt;） */
+  onAdvanceSkillClick?: (skillId: string) => void
 }
 
 /**
  * 与 cmds/usr/skills.c 列表行一致：
  * sprintf("%s%s%-40s - %-10s %3d/%5d\n", 紫色?, ＊?, name(id), skill_level(), level, learned)
  */
-export function PlayerSkillsPanel({ book, catalog }: Props) {
+export function PlayerSkillsPanel({
+  book,
+  catalog,
+  onAdvanceSkillClick,
+}: Props) {
   const mappedValues = new Set(Object.values(book.enableMap))
   const ids = Object.keys(book.levels).sort((a, b) =>
     a.localeCompare(b, 'en'),
   )
   const count = ids.length
+  const coloredPreview = firstColoredActionLine(catalog, ids)
 
   return (
     <div className="space-y-2 rounded-lg border border-zinc-700/80 bg-zinc-950/60 p-3 text-zinc-300">
@@ -33,6 +72,16 @@ export function PlayerSkillsPanel({ book, catalog }: Props) {
         <span className="font-mono text-zinc-600">cmds/usr/skills.c</span>
         ）。
       </p>
+      {coloredPreview ? (
+        <p className="text-[10px] leading-snug text-zinc-500">
+          <span className="text-zinc-600">
+            招式叙述示例（{getSkillDisplayName(catalog, coloredPreview.skillId)}）：
+          </span>{' '}
+          <span className="font-mono text-zinc-300">
+            {renderAnsiToReact(coloredPreview.text)}
+          </span>
+        </p>
+      ) : null}
       <ul className="space-y-0.5 font-mono text-[12px] leading-relaxed">
         {ids.map((id) => {
           const level = book.levels[id] ?? 0
@@ -45,10 +94,37 @@ export function PlayerSkillsPanel({ book, catalog }: Props) {
           const potFull = isLearnedPotFull(level, learned)
           const label = `${name} (${id})`
           const nums = `${String(level).padStart(3, ' ')}/${String(learned).padStart(5, ' ')}`
+          const canEnable =
+            Boolean(onAdvanceSkillClick) &&
+            isAdvanceEnableSkill(catalog, id)
           return (
             <li
               key={id}
-              className={`flex min-w-0 items-baseline gap-x-2 border-b border-zinc-800/40 py-1 last:border-0 ${potFull ? 'text-fuchsia-300/95' : ''}`}
+              role={canEnable ? 'button' : undefined}
+              tabIndex={canEnable ? 0 : undefined}
+              onClick={
+                canEnable
+                  ? () => {
+                      onAdvanceSkillClick?.(id)
+                    }
+                  : undefined
+              }
+              onKeyDown={
+                canEnable
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        onAdvanceSkillClick?.(id)
+                      }
+                    }
+                  : undefined
+              }
+              className={`flex min-w-0 items-baseline gap-x-2 border-b border-zinc-800/40 py-1 last:border-0 ${potFull ? 'text-fuchsia-300/95' : ''} ${canEnable ? 'cursor-pointer rounded-sm select-none hover:bg-zinc-800/50' : ''}`}
+              title={
+                canEnable
+                  ? '点击：将此武功 enable 到对应种类（等同 enable 指令）'
+                  : undefined
+              }
             >
               <span className="w-5 shrink-0 text-center text-zinc-500">
                 {mark}
@@ -112,8 +188,9 @@ export function PlayerSkillsPanel({ book, catalog }: Props) {
       ) : null}
 
       <p className="text-[10px] leading-snug text-zinc-600">
-        ＊ 表示该武功 id 在 skill_map 中（已 enable 到某通道）；熟练度档为 level÷20
-        对应 skill_level_desc（武功）或 knowledge_level_desc（knowledge）。
+        ＊ 表示该武功 id 在 skill_map 中（已 enable 到某通道）。可点击高级武功行以
+        enable（基本武功行无效）。熟练度档为 level÷20 对应 skill_level_desc（武功）或
+        knowledge_level_desc（knowledge）。
       </p>
     </div>
   )

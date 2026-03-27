@@ -1,4 +1,5 @@
 import type { SkillPerformEntry } from '@/lib/skillPerform'
+import type { WeaponDisplay } from '@/lib/skillCombat'
 import type { DummyFighting, DummyRoundResult } from '@/types/combat'
 import type { SkillsPayload } from '@/types/mud'
 import type { PlayerMudStats, PlayerSkillBook } from '@/types/player'
@@ -14,6 +15,8 @@ export type AdvancePerformContext = {
   combat: DummyFighting
   perform: { skillId: string; entry: SkillPerformEntry }
   nowMs: number
+  /** 持兵 $w/$v；与 wield.c 后 query_temp("weapon")->name() 一致 */
+  weaponDisplay: WeaponDisplay
 }
 
 /** 从出手到结算一整条交锋（含木人反击、倒地等） */

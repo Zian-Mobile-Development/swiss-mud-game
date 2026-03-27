@@ -1,3 +1,4 @@
+import { dagouStickHitObExtraLines } from '@/lib/advance/dagouStickRuntime'
 import { resolveDagouPerform, DAGOU_STICK_SKILL_ID } from '@/lib/advance/dagouStick'
 import {
   resolveTaijiPerform,
@@ -12,6 +13,12 @@ import {
   rollDummyNormalDamage,
   rollOpponentCounterNarrative,
 } from '@/lib/skillCombat'
+import {
+  getWeaponDisplayForCombat,
+  getWieldedEnableChannel,
+  type PlayerWeaponState,
+  resolveCombatWeaponDisplay,
+} from '@/lib/weaponEquipment'
 import type { SkillPerformEntry } from '@/lib/skillPerform'
 import type { DummyFighting, DummyRoundResult } from '@/types/combat'
 import type { LogLine } from '@/types/logLine'
@@ -59,14 +66,26 @@ function randInt(lo: number, hi: number): number {
   return Math.floor(Math.random() * (hi - lo + 1)) + lo
 }
 
-function pickAttackSkill(book: PlayerSkillBook): { id: string; level: number } {
-  const swordId = book.enableMap['sword']
-  if (swordId && (book.levels[swordId] ?? 0) > 0) {
-    return { id: swordId, level: book.levels[swordId] ?? 0 }
+function pickAttackSkill(
+  book: PlayerSkillBook,
+  weaponState: PlayerWeaponState,
+): { id: string; level: number } {
+  /** 与原版一致：未 wield 兵刃时以拳脚出手（query_temp("weapon") 为空） */
+  if (!getWeaponDisplayForCombat(weaponState)) {
+    return { id: 'unarmed', level: book.levels['unarmed'] ?? 0 }
   }
-  const staffId = book.enableMap['staff']
-  if (staffId && (book.levels[staffId] ?? 0) > 0) {
-    return { id: staffId, level: book.levels[staffId] ?? 0 }
+  const ch = getWieldedEnableChannel(weaponState)
+  if (ch === 'unarmed') {
+    return { id: 'unarmed', level: book.levels['unarmed'] ?? 0 }
+  }
+  /** 长剑 → 只用 sword 通道 enable；棍棒 → 只用 staff 通道 enable */
+  const mapped = book.enableMap[ch]
+  if (mapped && (book.levels[mapped] ?? 0) > 0) {
+    return { id: mapped, level: book.levels[mapped] ?? 0 }
+  }
+  const basicLv = book.levels[ch] ?? 0
+  if (basicLv > 0) {
+    return { id: ch, level: basicLv }
   }
   return { id: 'unarmed', level: book.levels['unarmed'] ?? 0 }
 }
@@ -105,8 +124,11 @@ export function resolveOneExchange(input: {
   perform?: PerformContext | null
   /** 用于杀人如麻 timer/sharen 等 */
   nowMs?: number
+  /** 对应 wield / unwield；徒手时普攻为拳脚 */
+  weaponState: PlayerWeaponState
 }): DummyRoundResult {
   const { catalog, skillBook, player, combat: nextCombat, perform } = input
+  const weaponState = input.weaponState
   const nowMs = input.nowMs ?? Date.now()
   const oppName = opponentNameFromCombat(nextCombat)
   const dummyStyle = nextCombat.opponentId === DUMMY_ID
@@ -126,6 +148,7 @@ export function resolveOneExchange(input: {
   const oppBusyStart = nextCombat.opponentBusyRounds ?? 0
 
   if (perform) {
+    const wDisp = resolveCombatWeaponDisplay(weaponState, perform.skillId)
     const full = tryAdvancePerformFullExchange({
       catalog,
       skillBook,
@@ -133,6 +156,7 @@ export function resolveOneExchange(input: {
       combat: nextCombat,
       perform,
       nowMs,
+      weaponDisplay: wDisp,
     })
     if (full) return full
   }
@@ -151,12 +175,14 @@ export function resolveOneExchange(input: {
 
   if (perform) {
     const skLv = skillBook.levels[perform.skillId] ?? 0
+    const wDisp = resolveCombatWeaponDisplay(weaponState, perform.skillId)
     if (perform.skillId === TAIJI_SWORD_SKILL_ID) {
       advancePerformRound = resolveTaijiPerform({
         entry: perform.entry,
         skillLevel: skLv,
         combatExp: player.combat_exp,
         opponentName: oppName,
+        weaponDisplay: wDisp,
       })
     } else if (perform.skillId === DAGOU_STICK_SKILL_ID) {
       advancePerformRound = resolveDagouPerform({
@@ -164,6 +190,7 @@ export function resolveOneExchange(input: {
         skillLevel: skLv,
         combatExp: player.combat_exp,
         opponentName: oppName,
+        weaponDisplay: wDisp,
       })
     }
 
@@ -190,18 +217,37 @@ export function resolveOneExchange(input: {
       attackLines.push(L(`你凝神运力，使出「${label}」！`, 'perform'))
     }
   } else {
-    const skill = pickAttackSkill(skillBook)
+    const skill = pickAttackSkill(skillBook, weaponState)
+    const wForHit = resolveCombatWeaponDisplay(weaponState, skill.id)
     const hit = resolvePlayerAttackHit({
       catalog,
       skillId: skill.id,
       skillLevel: skill.level,
       combatExp: player.combat_exp,
       victimName: oppName,
+      weaponDisplay: wForHit,
     })
     dmg = hit.dmg
     damageType = hit.damageType
     limb = hit.limb
     attackLines.push(L(hit.narrative))
+    const dagouExtra = dagouStickHitObExtraLines(
+      {
+        skillId: skill.id,
+        skillLevel: skill.level,
+        opponentName: oppName,
+        victimWasBusy: oppBusyStart > 0,
+        damageDealt: dmg,
+        weaponDisplay: wForHit,
+      },
+      catalog,
+    )
+    for (const line of dagouExtra.lines) {
+      attackLines.push(line)
+    }
+    if (dagouExtra.grantOpponentBusyFromChan) {
+      grantOpponentBusy += 1
+    }
   }
 
   let grantPlayerBusy = 0

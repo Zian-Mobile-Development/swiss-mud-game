@@ -1,9 +1,10 @@
 /**
  * 对应 original/adm/daemons/combatd.c 中 damage_msg、status_msg、eff_status_msg、report_status。
- * ANSI 颜色码已省略，由 OutputLog 的 kind 区分层次。
+ * status_msg / eff_status_msg 使用与 ansi.h 一致的 ANSI（见 mudAnsi），由 OutputLog + ansiRender 显示。
  */
 
 import type { PlayerMudStats } from '@/types/player'
+import { HIG, HIR, HIY, NOR, RED } from '@/lib/mudAnsi'
 
 export type CombatStatusSnapshot = {
   kee: number
@@ -106,58 +107,58 @@ export function damageMsg(
 
 /** combatd.c status_msg（dam_type: kee=1 sen=2 gin=3） */
 export function statusMsg(ratio: number, damType: 1 | 2 | 3): string {
-  if (ratio === 100) return '精力充沛，神完气足，'
-  if (ratio > 95) return '似乎有些疲惫，但是仍然十分有活力，'
-  if (ratio > 90) return '看起来可能有些不济，'
+  if (ratio === 100) return `${HIG}精力充沛，神完气足，${NOR}`
+  if (ratio > 95) return `${HIG}似乎有些疲惫，但是仍然十分有活力，${NOR}`
+  if (ratio > 90) return `${HIY}看起来可能有些不济，${NOR}`
   if (ratio > 80) {
-    if (damType === 3) return '精力有点不足，但仍攻守从容，'
-    if (damType === 2) return '神情有些恍惚，但仍应付自如，'
-    return '动作有点不太灵光，但仍有条不紊，'
+    if (damType === 3) return `${HIY}精力有点不足，但仍攻守从容，${NOR}`
+    if (damType === 2) return `${HIY}神情有些恍惚，但仍应付自如，${NOR}`
+    return `${HIY}动作有点不太灵光，但仍有条不紊，${NOR}`
   }
   if (ratio > 60) {
-    if (damType === 3) return '行动虽然无碍，精力明显跟不上了，'
-    if (damType === 2) return '反应开始迟缓，双目无神，'
-    return '气喘嘘嘘，脸色惨白，'
+    if (damType === 3) return `${HIY}行动虽然无碍，精力明显跟不上了，${NOR}`
+    if (damType === 2) return `${HIY}反应开始迟缓，双目无神，${NOR}`
+    return `${HIY}气喘嘘嘘，脸色惨白，${NOR}`
   }
   if (ratio > 40) {
-    if (damType === 3) return '精力涣散，似乎对痛痒都失去知觉，'
-    if (damType === 2) return '眼光迷离，六神无主，'
-    return '似乎十分疲惫，看来需要好好休息了，'
+    if (damType === 3) return `${HIR}精力涣散，似乎对痛痒都失去知觉，${NOR}`
+    if (damType === 2) return `${HIR}眼光迷离，六神无主，${NOR}`
+    return `${HIR}似乎十分疲惫，看来需要好好休息了，${NOR}`
   }
-  if (ratio > 30) return '头重脚轻，正在勉力支撑著不倒下去，'
+  if (ratio > 30) return `${HIR}头重脚轻，正在勉力支撑著不倒下去，${NOR}`
   if (ratio > 20) {
-    if (damType === 3) return '看来已经麻木不仁了，'
-    if (damType === 2) return '看起来已经魂不守舍了，'
-    return '看起来已经力不从心了，'
+    if (damType === 3) return `${HIR}看来已经麻木不仁了，${NOR}`
+    if (damType === 2) return `${HIR}看起来已经魂不守舍了，${NOR}`
+    return `${HIR}看起来已经力不从心了，${NOR}`
   }
-  if (ratio > 10) return '摇头晃脑、歪歪斜斜，濒于晕倒，'
-  return '已经陷入半昏迷状态，神智全失，'
+  if (ratio > 10) return `${RED}摇头晃脑、歪歪斜斜，濒于晕倒，${NOR}`
+  return `${RED}已经陷入半昏迷状态，神智全失，${NOR}`
 }
 
 /** combatd.c eff_status_msg */
 export function effStatusMsg(ratio: number, damType: 1 | 2 | 3): string {
-  if (ratio === 100) return '看来身上并无丝毫伤痕。'
-  if (ratio > 95) return '似乎只受了点轻伤，但无伤大体。'
+  if (ratio === 100) return `${HIG}看来身上并无丝毫伤痕。${NOR}`
+  if (ratio > 95) return `${HIG}似乎只受了点轻伤，但无伤大体。${NOR}`
   if (ratio > 90) {
-    if (damType === 3) return '看来有些萎靡，好像精力受损。'
-    if (damType === 2) return '精神似乎受了些损伤，表情有点僵硬。'
-    return '可能受了几处皮肉伤。'
+    if (damType === 3) return `${HIY}看来有些萎靡，好像精力受损。${NOR}`
+    if (damType === 2) return `${HIY}精神似乎受了些损伤，表情有点僵硬。${NOR}`
+    return `${HIY}可能受了几处皮肉伤。${NOR}`
   }
-  if (ratio > 80) return '受了几处创伤，似乎并不碍事。'
+  if (ratio > 80) return `${HIY}受了几处创伤，似乎并不碍事。${NOR}`
   if (ratio > 60) {
-    if (damType === 3) return '骨软筋麻，涕泪交流。'
-    if (damType === 2) return '神情惨然，耳鼻中竟然有鲜血渗出。'
-    return '身上受伤不轻，正在流着血。'
+    if (damType === 3) return `${HIY}骨软筋麻，涕泪交流。${NOR}`
+    if (damType === 2) return `${HIY}神情惨然，耳鼻中竟然有鲜血渗出。${NOR}`
+    return `${HIY}身上受伤不轻，正在流着血。${NOR}`
   }
   if (ratio > 40) {
-    if (damType === 3) return '面部抽搐不止，已经不能自己。'
-    return '流血不止，动作散乱，已经在走下坡路了。'
+    if (damType === 3) return `${HIY}面部抽搐不止，已经不能自己。${NOR}`
+    return `${HIR}流血不止，动作散乱，已经在走下坡路了。${NOR}`
   }
-  if (ratio > 30) return '伤痕累累，正在勉力支撑著不倒下去。'
-  if (ratio > 20) return '遍体鳞伤，只剩下最后一口气了。'
-  if (ratio > 10) return '浑身浴血，就要倒在地上。'
-  if (ratio > 5) return '瞳孔放大，已经奄奄一息，命在旦夕了。'
-  return '如风中残烛，随时都可能断气。'
+  if (ratio > 30) return `${HIR}伤痕累累，正在勉力支撑著不倒下去。${NOR}`
+  if (ratio > 20) return `${HIR}遍体鳞伤，只剩下最后一口气了。${NOR}`
+  if (ratio > 10) return `${RED}浑身浴血，就要倒在地上。${NOR}`
+  if (ratio > 5) return `${RED}瞳孔放大，已经奄奄一息，命在旦夕了。${NOR}`
+  return `${RED}如风中残烛，随时都可能断气。${NOR}`
 }
 
 /** 与 combatd report_status 中 ratio / d_type 计算一致（顺序 min） */

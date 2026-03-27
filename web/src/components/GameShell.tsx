@@ -25,9 +25,11 @@ import {
 import { sleepAbortable } from '@/lib/delay'
 import { entityActionLines, findEntityByToken } from '@/lib/entityInteractions'
 import { formatHpLines } from '@/lib/formatHp'
+import { formatScoreLines } from '@/lib/formatScore'
 import { loadGameData } from '@/lib/loadGameData'
 import { npcMaxKeeOrUndefined } from '@/lib/npcBlueprint'
 import { buildRoomEntities } from '@/lib/roomEntities'
+import { formatEnvironmentLook } from '@/lib/roomLook'
 import { resolvePerform } from '@/lib/skillPerform'
 import { labelDirection } from '@/lib/directions'
 import type { CombatState, DummyRoundResult } from '@/types/combat'
@@ -37,12 +39,21 @@ import {
   formatEnableHelp,
   formatEnableList,
   getPerformEnableBlockMessage,
+  getPrimaryEnableChannelForSkill,
   tryEnable,
 } from '@/lib/enableSkill'
 import {
   INITIAL_PLAYER_STATS,
   INITIAL_SKILL_BOOK,
 } from '@/lib/playerDefaults'
+import {
+  formatInventoryLines,
+  formatWieldedSummary,
+  INITIAL_WEAPON_STATE,
+  tryUnwield,
+  tryWield,
+  type PlayerWeaponState,
+} from '@/lib/weaponEquipment'
 import { tickNaturalRegen } from '@/lib/playerRegen'
 import type { LogKind, LogLine } from '@/types/logLine'
 import type {
@@ -92,11 +103,17 @@ export function GameShell() {
   const [skillBook, setSkillBook] = useState<PlayerSkillBook>(
     INITIAL_SKILL_BOOK,
   )
+  const [weaponState, setWeaponState] = useState<PlayerWeaponState>(
+    INITIAL_WEAPON_STATE,
+  )
   const [combat, setCombat] = useState<CombatState>({ status: 'idle' })
   const [combatBusy, setCombatBusy] = useState(false)
 
   const playerRef = useRef(player)
   const combatRef = useRef(combat)
+  /** 交锋循环可能跨多轮，须读最新 wield / enable，勿用闭包里的旧 skillBook、weaponState */
+  const skillBookRef = useRef(skillBook)
+  const weaponStateRef = useRef(weaponState)
   const attackAbortRef = useRef<AbortController | null>(null)
   /** 为何中止抢攻：halt 时不再追加「变招换式」（已有收功对白） */
   const attackStopReasonRef = useRef<'halt' | 'perform' | null>(null)
@@ -109,6 +126,13 @@ export function GameShell() {
   useEffect(() => {
     combatRef.current = combat
   }, [combat])
+
+  useEffect(() => {
+    skillBookRef.current = skillBook
+  }, [skillBook])
+  useEffect(() => {
+    weaponStateRef.current = weaponState
+  }, [weaponState])
 
   useEffect(() => {
     if (load.status !== 'ready') return
@@ -212,6 +236,20 @@ export function GameShell() {
     })
   }, [])
 
+  const handleAdvanceSkillClick = useCallback(
+    (skillId: string) => {
+      if (skillsCatalog == null) return
+      const ch = getPrimaryEnableChannelForSkill(skillsCatalog, skillId)
+      if (!ch) return
+      const r = tryEnable(skillsCatalog, skillBook, ch, skillId)
+      if (r.ok) {
+        setSkillBook(r.book)
+      }
+      appendLog(r.message, 'meta')
+    },
+    [skillsCatalog, skillBook, appendLog],
+  )
+
   /** 一来一回：先播你方出手，再停顿，再播对方还击 */
   const playCombatRoundResult = useCallback(
     async (r: DummyRoundResult, signal: AbortSignal) => {
@@ -311,10 +349,11 @@ export function GameShell() {
           guard++
           const r = resolveOneExchange({
             catalog: skillsCatalog,
-            skillBook,
+            skillBook: skillBookRef.current,
             player: p,
             combat: c as DummyFighting,
             nowMs: Date.now(),
+            weaponState: weaponStateRef.current,
           })
           p = r.player
           c = r.combat
@@ -349,7 +388,13 @@ export function GameShell() {
         setCombatBusy(false)
       }
     },
-    [appendLog, load, playCombatRoundResult, roomEntities, skillBook, skillsCatalog],
+    [
+      appendLog,
+      load,
+      playCombatRoundResult,
+      roomEntities,
+      skillsCatalog,
+    ],
   )
 
   const executePerformCombat = useCallback(
@@ -374,11 +419,12 @@ export function GameShell() {
       try {
         const r = resolveOneExchange({
           catalog: skillsCatalog,
-          skillBook,
+          skillBook: skillBookRef.current,
           player: p,
           combat: c as DummyFighting,
           perform: resolved,
           nowMs: Date.now(),
+          weaponState: weaponStateRef.current,
         })
         p = r.player
         c = r.combat
@@ -404,7 +450,12 @@ export function GameShell() {
         void executeAttack(c.opponentId)
       }
     },
-    [appendLog, executeAttack, playCombatRoundResult, skillBook, skillsCatalog],
+    [
+      appendLog,
+      executeAttack,
+      playCombatRoundResult,
+      skillsCatalog,
+    ],
   )
 
   const onExit = useCallback(
@@ -462,6 +513,22 @@ export function GameShell() {
 
       const words = trimmed.split(/\s+/).filter(Boolean)
       const w0 = words[0]?.toLowerCase() ?? ''
+      const scoreVerbs = new Set(['score', 'sc'])
+      if (scoreVerbs.has(w0)) {
+        if (words.length > 1) {
+          appendLog('你只可以察看自己的状态。')
+          return
+        }
+        for (const line of formatScoreLines({
+          player: playerRef.current,
+          skillBook,
+          catalog: skillsCatalog,
+          weaponState,
+        })) {
+          appendLog(line)
+        }
+        return
+      }
       const enableVerbs = new Set(['enable', 'enb'])
       if (enableVerbs.has(w0)) {
         const rest = words.slice(1)
@@ -501,6 +568,33 @@ export function GameShell() {
         return
       }
 
+      /** 与原版 cmds/usr/inventory.c 注：可用「i」代替 inventory */
+      const invVerbs = new Set(['inventory', 'inv', 'i'])
+      if (invVerbs.has(w0)) {
+        for (const line of formatInventoryLines(weaponState)) {
+          appendLog(line, 'meta')
+        }
+        return
+      }
+
+      const wieldVerbs = new Set(['wield', 'wi'])
+      if (wieldVerbs.has(w0)) {
+        const rest = words.slice(1).join(' ').trim()
+        const r = tryWield(weaponState, rest)
+        if (r.ok) setWeaponState(r.state)
+        appendLog(r.message, 'meta')
+        return
+      }
+
+      const unwieldVerbs = new Set(['unwield', 'uw'])
+      if (unwieldVerbs.has(w0)) {
+        const rest = words.slice(1).join(' ').trim()
+        const r = tryUnwield(weaponState, rest)
+        if (r.ok) setWeaponState(r.state)
+        appendLog(r.message, 'meta')
+        return
+      }
+
       const targetArg = words.slice(1).join(' ').trim()
 
       const haltVerbs = new Set(['halt', 'stop', '逃', '结束'])
@@ -532,7 +626,19 @@ export function GameShell() {
 
       if (lookVerbs.has(w0)) {
         if (!targetArg) {
-          appendLog('你想察看什么？')
+          if (!currentRoom) {
+            appendLog('（房间数据无效。）')
+            return
+          }
+          for (const line of formatEnvironmentLook({
+            room: currentRoom,
+            roomId,
+            entities: roomEntities,
+            hasRoomTarget,
+            resolveShort,
+          })) {
+            appendLog(line)
+          }
           return
         }
         const entity = findEntityByToken(roomEntities, targetArg)
@@ -620,12 +726,17 @@ export function GameShell() {
     [
       appendLog,
       combat,
+      currentRoom,
       executeAttack,
       executePerformCombat,
+      hasRoomTarget,
+      resolveShort,
       roomEntities,
+      roomId,
       setSkillBook,
       skillBook,
       skillsCatalog,
+      weaponState,
     ],
   )
 
@@ -662,7 +773,7 @@ export function GameShell() {
   }
 
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col gap-3 overflow-hidden px-4 py-4">
+    <div className="mx-auto flex min-h-0 w-full max-w-[92rem] flex-1 flex-col gap-3 overflow-hidden px-4 py-4">
       <header className="shrink-0 border-b border-zinc-800 pb-3">
         <h1 className="text-lg font-semibold tracking-tight text-amber-100">
           风云 · 本地 POC
@@ -674,7 +785,7 @@ export function GameShell() {
       </header>
 
       <div
-        className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 overflow-hidden lg:grid-cols-3 lg:grid-rows-1"
+        className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.55fr)] lg:grid-rows-1"
       >
         <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
           <RoomView
@@ -704,10 +815,17 @@ export function GameShell() {
 
         <section className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
           <div className="shrink-0">
-            <PlayerStatsPanel stats={player} />
+            <PlayerStatsPanel
+              stats={player}
+              weaponSummary={formatWieldedSummary(weaponState)}
+            />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <PlayerSkillsPanel book={skillBook} catalog={skillsCatalog} />
+            <PlayerSkillsPanel
+              book={skillBook}
+              catalog={skillsCatalog}
+              onAdvanceSkillClick={handleAdvanceSkillClick}
+            />
           </div>
         </section>
 

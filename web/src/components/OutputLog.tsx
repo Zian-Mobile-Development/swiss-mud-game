@@ -1,5 +1,12 @@
 import { useLayoutEffect, useRef } from 'react'
+import { renderAnsiToReact } from '@/lib/ansiRender'
 import type { LogKind, LogLine } from '@/types/logLine'
+
+const ESC = '\u001b'
+
+function logLineContent(text: string) {
+  return text.includes(ESC) ? renderAnsiToReact(text) : text
+}
 
 type Props = {
   lines: readonly LogLine[]
@@ -7,12 +14,19 @@ type Props = {
 
 const kindClass: Record<LogKind, string> = {
   default: 'text-emerald-100/95',
-  /** 与侧栏 perform 区块呼应 */
+  /** 与侧栏 perform 区块呼应；含 ANSI 时勿用紫色底，否则 NOR 复位段会继承紫色盖住 HIR/HIY */
   perform: 'text-violet-300/95',
-  command: 'text-zinc-500',
-  meta: 'text-zinc-500/90',
+  command: 'text-zinc-400/95',
+  meta: 'text-zinc-300/95',
   /** combatd report_status */
-  status: 'text-slate-400/95',
+  status: 'text-slate-300/95',
+}
+
+function lineParagraphClass(kind: LogKind, text: string): string {
+  if (kind === 'perform' && text.includes(ESC)) {
+    return 'text-zinc-300/95'
+  }
+  return kindClass[kind]
 }
 
 export function OutputLog({ lines }: Props) {
@@ -31,14 +45,14 @@ export function OutputLog({ lines }: Props) {
       aria-live="polite"
     >
       {lines.length === 0 ? (
-        <p className="text-zinc-500">（尚无输出）</p>
+        <p className="text-zinc-400">（尚无输出）</p>
       ) : (
         lines.map((line, i) => (
           <p
             key={i}
-            className={`whitespace-pre-wrap break-words ${kindClass[line.kind]}`}
+            className={`whitespace-pre-wrap break-words ${lineParagraphClass(line.kind, line.text)}`}
           >
-            {line.text}
+            {logLineContent(line.text)}
           </p>
         ))
       )}

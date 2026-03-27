@@ -1,11 +1,12 @@
 {
-  "generatedAt": "2026-03-26T01:42:15.011Z",
+  "generatedAt": "2026-03-27T19:23:40.430Z",
   "mudlibRoot": "original",
   "design": {
     "inherit": "/std/skill",
     "macro": "SKILL_D(x) → \"/daemon/skill/\" + x",
-    "description": "Each skill is a clone of /std/skill; metadata lives in skill_attr via set() in setup(). enable types name the weapon/slot channel for the enable command.",
-    "perform": "perform 特技源文件在 daemon/class/<skill_class>/<skill_id>/<招式id>.c；由 /std/skill.c perform_action 按招式名 call_other。extract 仅扫描该目录下的 .c 并粗提 『名称』与等级门槛。"
+    "description": "Each skill is a clone of /std/skill; metadata lives in skill_attr via set() in setup(). enable types name the weapon/slot channel for the enable command. String fields that use ansi.h color concatenation are emitted with embedded ANSI escapes.",
+    "perform": "perform 特技源文件在 daemon/class/<skill_class>/<skill_id>/<招式id>.c；由 /std/skill.c perform_action 按招式名 call_other。extract 仅扫描该目录下的 .c 并粗提 『名称』与等级门槛。",
+    "runtimeVision": "Optional: hit_ob / parry_ob 的 message_vision(…) 首参、msg=…、set_temp(\"counter_msg\",…)，展开为 ANSI；与 setup() 无关。"
   },
   "enableTypes": {
     "animal-training": "训兽术",
@@ -108,7 +109,8 @@
     "skillFiles": 259,
     "skillsWithCombatAction": 120,
     "skillsWithPerform": 174,
-    "performMoves": 485
+    "performMoves": 485,
+    "skillsWithRuntimeVision": 37
   },
   "skills": {
     "13-sword": {
@@ -263,7 +265,14 @@
           "name": null,
           "minSkillLevel": 140
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n$N料敌机先，渐渐占了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N随手一剑，正是$n的破绽所在！\u001b[2;37;0m"
+        ]
+      }
     },
     "advanced-dodge": {
       "id": "advanced-dodge",
@@ -493,7 +502,14 @@
           "name": "荆轲刺秦",
           "minSkillLevel": 100
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n$N料敌机先，渐渐占了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N力大招沉，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "axe": {
       "id": "axe",
@@ -654,7 +670,14 @@
           "name": "十万神魔",
           "minSkillLevel": 100
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n$N料敌机先，渐渐占了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N刀走偏锋，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "begging": {
       "id": "begging",
@@ -1109,7 +1132,12 @@
           "name": "丧乱",
           "minSkillLevel": 40
         }
-      ]
+      ],
+      "runtimeVision": {
+        "parry_ob": [
+          "\u001b[1;32m$N提腕回手，进退井然，弈道的［得算篇］历历在目，身形骤然轻巧起来。\n\u001b[2;37;0m"
+        ]
+      }
     },
     "celecurse": {
       "id": "celecurse",
@@ -1921,7 +1949,20 @@
           "name": "引字诀",
           "minSkillLevel": 110
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;37m\n$N使出缠字诀，手中$w\u001b[1;37m有如一根极坚韧的细藤，缠住了$n。\n\u001b[2;37;0m",
+          "\u001b[1;31m\n$N运起劈字诀，手中$w\u001b[1;31m虎虎生风，威猛异常。\n\u001b[2;37;0m",
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因棍鞭法相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ],
+        "parry_ob": [
+          "\u001b[36m\n$N\u001b[36m使出打狗棒法中的封字诀，但见满天棒影，登时将自己身前数尺之地尽数封住。\n\u001b[2;37;0m",
+          "\u001b[1;33m$N使出打狗棒法转字诀，手中棒儿借机反击。\n\u001b[2;37;0m"
+        ]
+      }
     },
     "daimonstrike": {
       "id": "daimonstrike",
@@ -2173,7 +2214,14 @@
           "name": "天地人魔",
           "minSkillLevel": 100
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N手中钢刀来回横扫，$n的暗器无从施展！\u001b[2;37;0m"
+        ]
+      }
     },
     "demon-force": {
       "id": "demon-force",
@@ -2546,7 +2594,14 @@
           "name": "狂舞",
           "minSkillLevel": 150
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因刀剑相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "divineforce": {
       "id": "divineforce",
@@ -3052,7 +3107,14 @@
           "name": "混然一剑",
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因剑法相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "dormancy": {
       "id": "dormancy",
@@ -3308,7 +3370,14 @@
           "name": null,
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因鞭锤法相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "dream-herb": {
       "id": "dream-herb",
@@ -3759,7 +3828,14 @@
           "name": "见龙卸甲",
           "minSkillLevel": 120
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          {
+            "rawLpc": "msg + \"\\n\""
+          }
+        ]
+      }
     },
     "eclipse-spear": {
       "id": "eclipse-spear",
@@ -4304,7 +4380,12 @@
           "name": "天外飞仙",
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "parry_ob": [
+          "\u001b[1;32m$N剑气回转，进退井然，弈道『得算篇』历历在目，身形骤然轻巧起来。\n\u001b[2;37;0m"
+        ]
+      }
     },
     "feixiansword": {
       "id": "feixiansword",
@@ -4394,7 +4475,12 @@
           "name": "天外飞仙",
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "parry_ob": [
+          "\u001b[1;32m$N剑气回转，进退井然，弈道『得算篇』历历在目，身形骤然轻巧起来。\n\u001b[2;37;0m"
+        ]
+      }
     },
     "fengbo-fork": {
       "id": "fengbo-fork",
@@ -5089,7 +5175,14 @@
           "name": "风起云涌",
           "minSkillLevel": 150
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因剑法相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "gaunforce": {
       "id": "gaunforce",
@@ -5292,7 +5385,14 @@
           "damage_type": "瘀伤"
         }
       ],
-      "perform": null
+      "perform": null,
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因拳法相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "gouyee": {
       "id": "gouyee",
@@ -6044,7 +6144,14 @@
           "name": null,
           "minSkillLevel": 150
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因拳法相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "illusionstick": {
       "id": "illusionstick",
@@ -6803,7 +6910,14 @@
           "name": "右手诀",
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因武功路数相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "liangyi-force": {
       "id": "liangyi-force",
@@ -6904,7 +7018,14 @@
           "name": "一片莲心",
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n$N料敌机先，渐渐占了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N刀走偏锋，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "libie-sword": {
       "id": "libie-sword",
@@ -6932,7 +7053,7 @@
           "damage_type": "割伤"
         },
         {
-          "action": "$N身形乍退还回，一式“多情自古伤离别”，手中的$w舞出一个“别”字，\n",
+          "action": "$N身形乍退还回，一式“多情自古伤离别”，手中的$w舞出一个“别”字，\n\u001b[1;36m$n竟不住心头涌上一阵离别之情，浑然忘了在恶战之中。\u001b[2;37;0m",
           "dodge": 420,
           "damage": -50,
           "damage_type": "刺伤"
@@ -7055,7 +7176,13 @@
           "name": null,
           "minSkillLevel": 160
         }
-      ]
+      ],
+      "runtimeVision": {
+        "parry_ob": [
+          "\u001b[1;33m$n\u001b[1;33m忽然伸出食中两指，将$N\u001b[1;33m的兵刃夹住！！\n\u001b[2;37;0m",
+          "\u001b[1;33m$n\u001b[1;33m忽然伸出食中两指，将$N\u001b[1;33m的出招夹住！！\n\u001b[2;37;0m"
+        ]
+      }
     },
     "literate": {
       "id": "literate",
@@ -7337,7 +7464,14 @@
           "name": "龙凤双飞",
           "minSkillLevel": 100
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n$N力大招沉，占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因兵刃被克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "longlife-force": {
       "id": "longlife-force",
@@ -7787,7 +7921,14 @@
           "name": null,
           "minSkillLevel": 150
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N射出满天指气，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "meihua-shou": {
       "id": "meihua-shou",
@@ -7978,42 +8119,42 @@
       },
       "action": [
         {
-          "action": "$N单腿微曲，忽的向前扑出，二爪直出，「",
+          "action": "$N单腿微曲，忽的向前扑出，二爪直出，「\u001b[1;31m仙猴摘桃\u001b[2;37;0m」般抓向$n的双眼。 ",
           "dodge": 10,
           "parry": 10,
           "damage": 70,
           "damage_type": "抓伤"
         },
         {
-          "action": "$N左手虚晃，如「",
+          "action": "$N左手虚晃，如「\u001b[1;32m灵猴攀枝\u001b[2;37;0m」右手直击，反扣$n的肩井大穴。 ",
           "dodge": 30,
           "parry": 30,
           "damage": 90,
           "damage_type": "抓伤"
         },
         {
-          "action": "$N一臂前伸，一臂后指，一招「",
+          "action": "$N一臂前伸，一臂后指，一招「\u001b[37m猿臂轻舒\u001b[2;37;0m」，攻向$n的两肋 ",
           "dodge": 50,
           "parry": 50,
           "damage": 100,
           "damage_type": "抓伤"
         },
         {
-          "action": "$N忽然缩成一团，使一式「",
+          "action": "$N忽然缩成一团，使一式「\u001b[35m八方幻影\u001b[2;37;0m」，双爪无形无定，一爪抓向$n的胸口。 ",
           "dodge": 70,
           "parry": 70,
           "damage": 140,
           "damage_type": "抓伤"
         },
         {
-          "action": "$N猛吸一口气，一弯腰，使出「",
+          "action": "$N猛吸一口气，一弯腰，使出「\u001b[36m水中揽月\u001b[2;37;0m」，双爪疾扣向$n的小腹。 ",
           "dodge": 30,
           "parry": 25,
           "damage": 77,
           "damage_type": "抓伤"
         },
         {
-          "action": "$N猛的向上高高跃起，一招「",
+          "action": "$N猛的向上高高跃起，一招「\u001b[1;36m落地摘\u001b[1;33m星\u001b[2;37;0m」，居高临下，一爪罩向$n的头骨。 ",
           "dodge": 50,
           "parry": 90,
           "damage": 30,
@@ -8209,7 +8350,12 @@
           "name": "广陵散",
           "minSkillLevel": 200
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[37m\n$N双手连弹，『宫、商、角、微、羽』五音齐发，声如裂帛，$n浑身剧颤。\n\u001b[2;37;0m"
+        ]
+      }
     },
     "musket": {
       "id": "musket",
@@ -8478,7 +8624,14 @@
           "name": "凝神术",
           "minSkillLevel": 100
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          {
+            "rawLpc": "msg"
+          }
+        ]
+      }
     },
     "nine-moon-spirit": {
       "id": "nine-moon-spirit",
@@ -8872,7 +9025,14 @@
           "name": "开天辟地",
           "minSkillLevel": 100
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n$N料敌机先，渐渐占了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N力大招沉，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "parry": {
       "id": "parry",
@@ -9370,7 +9530,13 @@
           "name": "聚心诀",
           "minSkillLevel": 150
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[37m\n$N身侧的玉色光芒忽如蝶翼般片片飞向$n，$n\u001b[37m只觉经脉中一阵灼痛。\n\u001b[2;37;0m",
+          "\u001b[1;36m\n$N将内力凝为一线，攻入$n\u001b[1;36m的体内。\n\u001b[2;37;0m"
+        ]
+      }
     },
     "qingfeng-sword": {
       "id": "qingfeng-sword",
@@ -9404,7 +9570,7 @@
           "damage_type": "割伤"
         },
         {
-          "action": "$N使出“清风十三式”中第八式“风动千铃”。剑光点点流动，如风铃此起彼伏，却 \n分不清到底哪一处在响",
+          "action": "$N使出“清风十三式”中第八式“风动千铃”。剑光点点流动，如风铃此起彼伏，却 \n分不清到底哪一处在响\u001b[2;37;0m",
           "dodge": 120,
           "damage": 40,
           "damage_type": "刺伤"
@@ -9650,7 +9816,14 @@
           "name": null,
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因刀剑相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "qiuzhi-sword": {
       "id": "qiuzhi-sword",
@@ -9964,7 +10137,14 @@
           "name": "杀人如麻",
           "minSkillLevel": 100
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n$N剑招毒辣，专走空门，占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N忽然剑光暴涨，抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因兵刃被克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "shenji-blade": {
       "id": "shenji-blade",
@@ -10273,7 +10453,14 @@
           "name": "短歌长梦",
           "minSkillLevel": 30
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因刀剑相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "shuaibei": {
       "id": "shuaibei",
@@ -10466,7 +10653,14 @@
           "name": null,
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因剑法相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "six-sense": {
       "id": "six-sense",
@@ -10775,7 +10969,14 @@
           "name": "白雪皑皑",
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          {
+            "rawLpc": "\"damage is \"+(extra+extra/2)+\".\\n\""
+          }
+        ]
+      }
     },
     "snowwhip": {
       "id": "snowwhip",
@@ -10956,7 +11157,14 @@
           "name": null,
           "minSkillLevel": 50
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因剑法相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "spear": {
       "id": "spear",
@@ -11244,10 +11452,10 @@
         "effective_level": 200,
         "skill_class": "npc",
         "parry_msg": [
-          "$n身形轻舞，一式"
+          "$n身形轻舞，一式\u001b[1;32m「云破月来花弄影」\u001b[2;37;0m幻出满天刀光，仿佛浮云流水般\n将$N所有招式消于无形。\n"
         ],
         "unarmed_parry_msg": [
-          "$n身形一变，幽然长叹一声"
+          "$n身形一变，幽然长叹一声\u001b[1;36m「此情可待成追忆」\u001b[2;37;0m，$N忆起不堪往事，不\n由地痴了。\n"
         ]
       },
       "usage": {
@@ -11256,7 +11464,7 @@
       },
       "action": [
         {
-          "action": "$N随声漫吟",
+          "action": "$N随声漫吟\u001b[1;32m「迢迢不断－如－春－雨──」\u001b[2;37;0m，$w就像迢迢不断的春雨，挥出了一波绵绵细雨洒向$n。",
           "force": 70,
           "dodge": 30,
           "parry": 30,
@@ -11264,7 +11472,7 @@
           "damage_type": "刺伤"
         },
         {
-          "action": "$N临风而立，挥洒之间",
+          "action": "$N临风而立，挥洒之间\u001b[1;36m「昨夜西风－碉－碧－树」\u001b[2;37;0m，仿佛清风拂树，$w星星点点挥向$n的$l。",
           "force": 90,
           "dodge": 50,
           "parry": 40,
@@ -11272,7 +11480,7 @@
           "damage_type": "刺伤"
         },
         {
-          "action": "「满地落花－红－带－雨」",
+          "action": "\u001b[1;31m「满地落花－红－带－雨」\u001b[2;37;0m的低喝中，$N的$w挽起数十朵刀花带起了一片绚丽的血雨涌向$n。",
           "force": 90,
           "dodge": 50,
           "parry": 40,
@@ -11280,7 +11488,7 @@
           "damage_type": "刺伤"
         },
         {
-          "action": "$N双眸凝望远方，一式",
+          "action": "$N双眸凝望远方，一式\u001b[1;33m「似曾相识－燕－归－来」\u001b[2;37;0m中身形不可思议的曼妙一转，$w顺势划出了一道优美的月弧。",
           "force": 80,
           "dodge": 20,
           "parry": 30,
@@ -12423,7 +12631,14 @@
           "name": "三才剑阵",
           "minSkillLevel": 50
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因刀剑相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "throwing": {
       "id": "throwing",
@@ -12513,7 +12728,14 @@
           "name": "云龙九现",
           "minSkillLevel": 110
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因鞭锤法相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "tianlongwhip": {
       "id": "tianlongwhip",
@@ -12939,7 +13161,14 @@
           "name": null,
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n因刀锤相克，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "windsword": {
       "id": "windsword",
@@ -12995,7 +13224,12 @@
           "name": null,
           "minSkillLevel": null
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;37m\n$N剑剑连绵，招招指向$n掌法破绽之处，$n惊惶失措，连连中招。\n\u001b[2;37;0m"
+        ]
+      }
     },
     "windy-steps": {
       "id": "windy-steps",
@@ -13989,7 +14223,15 @@
           "name": "盘古开天",
           "minSkillLevel": 180
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;32m$N\u001b[1;32m手中$w\u001b[1;32m飞出一团绿雾。\n\u001b[2;37;0m",
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N招式虎虎生风，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "xueyeqianzong": {
       "id": "xueyeqianzong",
@@ -14506,7 +14748,14 @@
           "name": "乾坤",
           "minSkillLevel": 100
         }
-      ]
+      ],
+      "runtimeVision": {
+        "hit_ob": [
+          "\u001b[1;31m\n因武功路数相克，$N占尽了上风！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N轻而易举地抢入$n的空隙之间！\u001b[2;37;0m",
+          "\u001b[1;31m\n$N射出满天指气，$n逐渐施展不开了！\u001b[2;37;0m"
+        ]
+      }
     },
     "yizhichan": {
       "id": "yizhichan",
@@ -14789,7 +15038,15 @@
           "name": "山河同寿",
           "minSkillLevel": 150
         }
-      ]
+      ],
+      "runtimeVision": {
+        "parry_ob": [
+          "\u001b[1;33m$N只觉的面前掌影纷飞难辨真幻。\n\u001b[2;37;0m",
+          "\u001b[1;33m$N一掌徐徐攻向$n，半途中突然加快，$n一时间不知如何是好。\n\u001b[2;37;0m",
+          "\u001b[1;33m$N掌法似断似续笼罩在$n身旁四周，$n身形越来越慢逐渐施展不开。\n\u001b[2;37;0m",
+          "\u001b[1;33m$N双拳齐出，硬碰硬就往$n身上招呼了过去。\n\u001b[2;37;0m"
+        ]
+      }
     },
     "yunwu-strike": {
       "id": "yunwu-strike",
