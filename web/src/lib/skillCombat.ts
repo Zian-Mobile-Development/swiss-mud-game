@@ -1,3 +1,4 @@
+import { getSkillDisplayName } from '@/lib/skillCatalog'
 import type { SkillsPayload } from '@/types/mud'
 
 /** skills.json 中 action 数组的一项（与 extract-skills 一致） */
@@ -93,7 +94,90 @@ export function rollDamageFromAction(
   return Math.max(1, Math.floor(baseDamage * tier * jitter))
 }
 
-/** 木人桩「普通攻击」叙述（$N=桩 $n=玩家） */
+/**
+ * 按武功 id 选 $w/$v（与 action 字符串里的兵刃占位符一致）。
+ * enable 到杀人剑法、太极剑法等进阶剑法时与普通拳脚区分。
+ */
+export function weaponDisplayForSkill(skillId: string): {
+  weapon: string
+  verbWeapon: string
+} {
+  if (skillId === 'unarmed') {
+    return { weapon: '双拳', verbWeapon: '拳' }
+  }
+  if (/-sword$/.test(skillId) || skillId === 'sword') {
+    return { weapon: '长剑', verbWeapon: '剑' }
+  }
+  if (/blade|dao|刀/.test(skillId)) {
+    return { weapon: '长刀', verbWeapon: '刀' }
+  }
+  if (/staff|gun|棍|枪|spear/.test(skillId)) {
+    return { weapon: '长棍', verbWeapon: '棍' }
+  }
+  return { weapon: '长剑', verbWeapon: '剑' }
+}
+
+export type PlayerAttackHitResult = {
+  dmg: number
+  damageType: string
+  narrative: string
+  limb: string
+  /** 有 skills.json action 表时为 true */
+  fromSkillActionTable: boolean
+}
+
+/**
+ * 单次普攻：优先走该武功的 action 表（与 COMBAT_D 随机招式一致）；
+ * 无表时回退为拳脚式叙述 + 瘀伤（与 combatDummy 原逻辑一致）。
+ * perform 多段（如杀人如麻）可对同一 skillId 多次调用以复用行为。
+ */
+export function resolvePlayerAttackHit(input: {
+  catalog: SkillsPayload | null
+  skillId: string
+  skillLevel: number
+  combatExp: number
+  victimName: string
+}): PlayerAttackHitResult {
+  const { catalog, skillId, skillLevel, combatExp, victimName } = input
+  const limb = pickLimb()
+  const rows = getSkillActionRows(catalog, skillId)
+  if (rows && rows.length > 0) {
+    const row = pickUnlockedAction(rows, skillLevel)
+    const dmg = rollDamageFromAction(row.damage, skillLevel)
+    const damageType = row.damage_type ?? '伤害'
+    const w = weaponDisplayForSkill(skillId)
+    const narrative = substituteMudCombatPlaceholders(row.action, {
+      attacker: '你',
+      victim: victimName,
+      weapon: w.weapon,
+      verbWeapon: w.verbWeapon,
+      limb,
+    })
+    return {
+      dmg,
+      damageType,
+      narrative,
+      limb,
+      fromSkillActionTable: true,
+    }
+  }
+  const skillName = getSkillDisplayName(catalog, skillId)
+  const dmg = Math.max(
+    1,
+    Math.floor(skillLevel * 2.8) +
+      Math.floor(combatExp / 60_000) +
+      randInt(6, 28),
+  )
+  return {
+    dmg,
+    damageType: '瘀伤',
+    narrative: `你一招「${skillName}」出手，打向${victimName}的${limb}。`,
+    limb,
+    fromSkillActionTable: false,
+  }
+}
+
+/** 木人桩反击叙述（$N=桩 $n=玩家） */
 const DUMMY_NORMAL_ATTACK_TEMPLATES = [
   '$N木臂一横，朝$n的$l扫来。',
   '$N猛然前撞，顶向$n的$l。',
@@ -102,17 +186,44 @@ const DUMMY_NORMAL_ATTACK_TEMPLATES = [
   '$N借势回弹，重重磕在$n的$l。',
 ]
 
-export function rollDummyNormalAttackNarrative(overrideLimb?: string): string {
+const NPC_COUNTER_TEMPLATES = [
+  '$N一掌拍向$n的$l。',
+  '$N进步抢攻，拳脚扫向$n的$l。',
+  '$N一招递出，直取$n的$l。',
+  '$N身形一晃，攻向$n的$l。',
+  '$N不闪不避，直取$n的$l。',
+]
+
+/**
+ * 对手反击的一行叙述（木人桩为桩身/木臂；NPC 为拳脚）。
+ */
+export function rollOpponentCounterNarrative(
+  limb: string,
+  opponentDisplayName: string,
+  dummyStyle: boolean,
+): string {
+  if (dummyStyle) {
+    const t =
+      DUMMY_NORMAL_ATTACK_TEMPLATES[
+        randInt(0, DUMMY_NORMAL_ATTACK_TEMPLATES.length - 1)
+      ] ?? DUMMY_NORMAL_ATTACK_TEMPLATES[0]!
+    return substituteMudCombatPlaceholders(t, {
+      attacker: '木人桩',
+      victim: '你',
+      weapon: '木臂',
+      verbWeapon: '木臂',
+      limb,
+    })
+  }
   const t =
-    DUMMY_NORMAL_ATTACK_TEMPLATES[
-      randInt(0, DUMMY_NORMAL_ATTACK_TEMPLATES.length - 1)
-    ] ?? DUMMY_NORMAL_ATTACK_TEMPLATES[0]!
-  const limb = overrideLimb ?? pickLimb()
+    NPC_COUNTER_TEMPLATES[
+      randInt(0, NPC_COUNTER_TEMPLATES.length - 1)
+    ] ?? NPC_COUNTER_TEMPLATES[0]!
   return substituteMudCombatPlaceholders(t, {
-    attacker: '木人桩',
+    attacker: opponentDisplayName,
     victim: '你',
-    weapon: '木臂',
-    verbWeapon: '木臂',
+    weapon: '拳脚',
+    verbWeapon: '拳脚',
     limb,
   })
 }

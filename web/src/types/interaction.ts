@@ -1,5 +1,5 @@
-/** 可交互物件类型；后续可扩展 npc、item、furniture 等 */
-export type RoomEntityKind = 'dummy'
+/** 可交互场景实体 */
+export type RoomEntityKind = 'dummy' | 'npc'
 
 export type RoomEntity = {
   id: string

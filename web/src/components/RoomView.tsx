@@ -1,6 +1,9 @@
+import { Button } from '@/components/ui/Button'
+import { CombatHpBar } from '@/components/ui/CombatHpBar'
 import type { Room } from '@/types/mud'
 import type { RoomEntity, EntityVerb } from '@/types/interaction'
 import { labelDirection } from '@/lib/directions'
+import { shortTitleClass } from '@/lib/lpcShortColor'
 import { stripAnsi } from '@/lib/stripAnsi'
 
 type Props = {
@@ -10,7 +13,7 @@ type Props = {
   hasRoomTarget: (targetId: string) => boolean
   resolveShort: (id: string) => string | null
   onExit: (direction: string, targetId: string) => void
-  /** 当前房间可交互实体（POC 由客户端表驱动，非 rooms.json） */
+  /** 木人桩 + 当前房间 spawnNpcs（map 数据） */
   entities: RoomEntity[]
   onEntityInteract: (entityId: string, verb: EntityVerb) => void
   /** 战斗中目标（气血条） */
@@ -42,28 +45,18 @@ export function RoomView({
         <p className="text-xs font-normal uppercase tracking-widest text-amber-600/90">
           所在位置
         </p>
-        <h2 className="text-xl font-semibold text-amber-100">{title}</h2>
+        <h2
+          className={`text-xl font-semibold ${shortTitleClass(room.shortColor)}`}
+        >
+          {title}
+        </h2>
         <p className="mt-1 font-mono text-xs text-zinc-500">{roomId}</p>
         {fightingOpponent ? (
-          <div
-            className="mt-3 rounded border border-rose-900/55 bg-rose-950/45 px-3 py-2 text-[12px] text-rose-50/95"
-            role="status"
-          >
-            <p className="font-medium text-rose-200/95">
-              战斗中 · {fightingOpponent.name}
-            </p>
-            <div className="mt-1.5 h-2 overflow-hidden rounded bg-zinc-800">
-              <div
-                className="h-full rounded bg-rose-600/90 transition-[width]"
-                style={{
-                  width: `${fightingOpponent.maxHp > 0 ? Math.min(100, Math.round((fightingOpponent.hp * 100) / fightingOpponent.maxHp)) : 0}%`,
-                }}
-              />
-            </div>
-            <p className="mt-1 font-mono text-[11px] text-rose-200/80">
-              {fightingOpponent.hp} / {fightingOpponent.maxHp}
-            </p>
-          </div>
+          <CombatHpBar
+            title={`战斗中 · ${fightingOpponent.name}`}
+            hp={fightingOpponent.hp}
+            maxHp={fightingOpponent.maxHp}
+          />
         ) : null}
       </header>
 
@@ -93,21 +86,19 @@ export function RoomView({
               >
                 <span className="text-zinc-200">{e.name}</span>
                 <span className="flex gap-1.5">
-                  <button
-                    type="button"
+                  <Button
+                    variant="neutral"
                     onClick={() => onEntityInteract(e.id, 'look')}
-                    className="rounded border border-zinc-600/80 bg-zinc-900/80 px-2 py-1 text-xs text-zinc-300 transition hover:border-amber-700/60 hover:text-amber-100"
                   >
                     察看
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="danger"
                     disabled={interactionDisabled}
                     onClick={() => onEntityInteract(e.id, 'hit')}
-                    className="rounded border border-rose-900/70 bg-rose-950/50 px-2 py-1 text-xs text-rose-100/95 transition hover:border-rose-600/60 hover:bg-rose-950/80 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     攻击
-                  </button>
+                  </Button>
                 </span>
               </li>
             ))}
@@ -127,16 +118,12 @@ export function RoomView({
               const label = labelDirection(dir)
               return (
                 <li key={dir}>
-                  <button
-                    type="button"
-                    onClick={() => onExit(dir, targetId)}
-                    className="rounded border border-emerald-800/80 bg-emerald-950/60 px-3 py-1.5 text-left text-sm text-emerald-100 transition hover:border-emerald-500/60 hover:bg-emerald-900/40"
-                  >
+                  <Button variant="exit" onClick={() => onExit(dir, targetId)}>
                     <span className="text-emerald-400/90">{label}</span>
                     {destName ? (
                       <span className="text-zinc-400"> — {destName}</span>
                     ) : null}
-                  </button>
+                  </Button>
                 </li>
               )
             })}

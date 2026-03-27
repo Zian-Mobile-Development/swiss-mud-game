@@ -10,6 +10,7 @@ const SKILL_NAME_FALLBACK: Record<string, string> = {
   sword: '基本剑法',
   'taiji-sword': '太极剑法',
   'sharen-sword': '杀人剑法',
+  'dagou-stick': '打狗棒法',
 }
 
 function readNameFromEntry(entry: unknown): string | null {

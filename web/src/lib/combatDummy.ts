@@ -1,36 +1,59 @@
-import { getSkillDisplayName } from '@/lib/skillCatalog'
-import { performDamageMultiplier } from '@/lib/combatPerformEffects'
+import { resolveDagouPerform, DAGOU_STICK_SKILL_ID } from '@/lib/advance/dagouStick'
 import {
   resolveTaijiPerform,
+  TAIJI_SWORD_SKILL_ID,
   type TaijiPerformResolution,
-} from '@/lib/taijiPerform'
+} from '@/lib/advance/taijiSword'
+import { tryAdvancePerformFullExchange } from '@/lib/advance/registry'
+import { performDamageMultiplier } from '@/lib/combatPerformEffects'
 import {
-  getSkillActionRows,
   pickLimb,
-  pickUnlockedAction,
-  rollDamageFromAction,
+  resolvePlayerAttackHit,
   rollDummyNormalDamage,
-  rollDummyNormalAttackNarrative,
-  substituteMudCombatPlaceholders,
+  rollOpponentCounterNarrative,
 } from '@/lib/skillCombat'
 import type { SkillPerformEntry } from '@/lib/skillPerform'
-import type { CombatState } from '@/types/combat'
-import { resolveSharenRumaExchange } from '@/lib/sharenrumaCombat'
+import type { DummyFighting, DummyRoundResult } from '@/types/combat'
 import type { LogLine } from '@/types/logLine'
 import type { SkillsPayload } from '@/types/mud'
 import {
-  damageCtxDummyAttacksPlayer,
-  damageCtxPlayerAttacksDummy,
+  damageCtxOpponentAttacksPlayer,
+  damageCtxPlayerAttacksOpponent,
   damageMsg,
   reportStatusLine,
   snapshotFromDummyHp,
   snapshotFromPlayer,
 } from '@/lib/combatMsgs'
+import {
+  applyKeeDamage,
+  clampPlayerHp,
+  isPlayerHpDefeated,
+} from '@/lib/playerKeeDamage'
+import { applyBusyVictimDamageBonus } from '@/lib/combatBusy'
 import type { PlayerMudStats, PlayerSkillBook } from '@/types/player'
 
 export const DUMMY_ID = 'dummy'
 export const DUMMY_MAX_HP = 10_000
 export const DUMMY_NAME = '木人桩'
+
+/** POC：与木人桩同档的 NPC 目标气血 */
+export const NPC_DEFAULT_MAX_HP = 10_000
+
+function opponentNameFromCombat(c: DummyFighting): string {
+  if (c.opponentName != null && c.opponentName.trim() !== '') {
+    return c.opponentName
+  }
+  if (c.opponentId === DUMMY_ID) return DUMMY_NAME
+  const seg = c.opponentId.split('/').filter(Boolean).pop()
+  return seg ?? DUMMY_NAME
+}
+
+function defeatOpponentLine(c: DummyFighting, name: string): string {
+  if (c.opponentId === DUMMY_ID) {
+    return `${name}被打得木屑纷飞，桩身晃了晃，轰然倒地。`
+  }
+  return `${name}不支倒地，再难起身。`
+}
 
 function randInt(lo: number, hi: number): number {
   return Math.floor(Math.random() * (hi - lo + 1)) + lo
@@ -41,13 +64,11 @@ function pickAttackSkill(book: PlayerSkillBook): { id: string; level: number } {
   if (swordId && (book.levels[swordId] ?? 0) > 0) {
     return { id: swordId, level: book.levels[swordId] ?? 0 }
   }
+  const staffId = book.enableMap['staff']
+  if (staffId && (book.levels[staffId] ?? 0) > 0) {
+    return { id: staffId, level: book.levels[staffId] ?? 0 }
+  }
   return { id: 'unarmed', level: book.levels['unarmed'] ?? 0 }
-}
-
-function clampPlayerHp(p: PlayerMudStats): PlayerMudStats {
-  const eff = Math.max(0, Math.min(p.eff_kee, p.max_kee))
-  const kee = Math.min(p.kee, eff)
-  return { ...p, eff_kee: eff, kee }
 }
 
 function computePerformStrikeDamage(
@@ -64,22 +85,17 @@ function computePerformStrikeDamage(
   return { dmg, damageType: '刺伤' }
 }
 
-export type DummyRoundResult = {
-  player: PlayerMudStats
-  combat: CombatState
-  lines: LogLine[]
-}
+export type { DummyFighting, DummyRoundResult } from '@/types/combat'
 
 function L(text: string, kind: LogLine['kind'] = 'default'): LogLine {
   return { text, kind }
 }
 
-export type DummyFighting = Extract<CombatState, { status: 'fighting' }>
-
 export type PerformContext = { skillId: string; entry: SkillPerformEntry }
 
 /**
  * 单次交锋：你出手 → 木人桩未倒则反击。可选 perform 特技回合。
+ * busy：对齐 combatd — 玩家 busy 时本回合无法出手；对手 busy 时易伤且不可反击（若干回合）。
  */
 export function resolveOneExchange(input: {
   catalog: SkillsPayload | null
@@ -92,9 +108,25 @@ export function resolveOneExchange(input: {
 }): DummyRoundResult {
   const { catalog, skillBook, player, combat: nextCombat, perform } = input
   const nowMs = input.nowMs ?? Date.now()
+  const oppName = opponentNameFromCombat(nextCombat)
+  const dummyStyle = nextCombat.opponentId === DUMMY_ID
 
-  if (perform?.entry.id === 'sharenruma') {
-    return resolveSharenRumaExchange({
+  const playerBusyStart = nextCombat.playerBusyRounds ?? 0
+  if (playerBusyStart > 0) {
+    return resolveExchangePlayerBusy({
+      catalog,
+      skillBook,
+      player,
+      combat: nextCombat,
+      oppName,
+      dummyStyle,
+    })
+  }
+
+  const oppBusyStart = nextCombat.opponentBusyRounds ?? 0
+
+  if (perform) {
+    const full = tryAdvancePerformFullExchange({
       catalog,
       skillBook,
       player,
@@ -102,39 +134,50 @@ export function resolveOneExchange(input: {
       perform,
       nowMs,
     })
+    if (full) return full
   }
 
-  const lines: LogLine[] = []
+  const attackLines: LogLine[] = []
+  const counterLines: LogLine[] = []
 
-  const limb = pickLimb()
-  const weapon = '长剑'
-  const verbWeapon = '剑'
+  let limb = pickLimb()
 
   let dmg: number
   let damageType = '伤害'
   let skipDummyCounter = false
   let chanzijueFailPenalty = false
-  let taijiRound: TaijiPerformResolution | null = null
+  let grantOpponentBusy = 0
+  let advancePerformRound: TaijiPerformResolution | null = null
 
   if (perform) {
     const skLv = skillBook.levels[perform.skillId] ?? 0
-    if (perform.skillId === 'taiji-sword') {
-      taijiRound = resolveTaijiPerform({
+    if (perform.skillId === TAIJI_SWORD_SKILL_ID) {
+      advancePerformRound = resolveTaijiPerform({
         entry: perform.entry,
         skillLevel: skLv,
         combatExp: player.combat_exp,
-        opponentName: DUMMY_NAME,
+        opponentName: oppName,
+      })
+    } else if (perform.skillId === DAGOU_STICK_SKILL_ID) {
+      advancePerformRound = resolveDagouPerform({
+        entry: perform.entry,
+        skillLevel: skLv,
+        combatExp: player.combat_exp,
+        opponentName: oppName,
       })
     }
 
-    if (taijiRound) {
-      for (const line of taijiRound.lines) {
-        lines.push(line)
+    if (advancePerformRound) {
+      for (const line of advancePerformRound.lines) {
+        attackLines.push(line)
       }
-      dmg = taijiRound.dmgToDummy
-      damageType = taijiRound.damageType
-      skipDummyCounter = taijiRound.skipDummyCounter
-      chanzijueFailPenalty = taijiRound.chanzijueFailPenalty
+      dmg = advancePerformRound.dmgToDummy
+      damageType = advancePerformRound.damageType
+      skipDummyCounter = advancePerformRound.skipDummyCounter
+      chanzijueFailPenalty = advancePerformRound.chanzijueFailPenalty
+      if (advancePerformRound.grantOpponentBusyRounds) {
+        grantOpponentBusy += advancePerformRound.grantOpponentBusyRounds
+      }
     } else {
       const label = perform.entry.name ?? perform.entry.id
       const strike = computePerformStrikeDamage(
@@ -144,74 +187,76 @@ export function resolveOneExchange(input: {
       )
       dmg = strike.dmg
       damageType = strike.damageType
-      lines.push(L(`你凝神运力，使出「${label}」！`, 'perform'))
+      attackLines.push(L(`你凝神运力，使出「${label}」！`, 'perform'))
     }
   } else {
     const skill = pickAttackSkill(skillBook)
-    const actionRows = getSkillActionRows(catalog, skill.id)
+    const hit = resolvePlayerAttackHit({
+      catalog,
+      skillId: skill.id,
+      skillLevel: skill.level,
+      combatExp: player.combat_exp,
+      victimName: oppName,
+    })
+    dmg = hit.dmg
+    damageType = hit.damageType
+    limb = hit.limb
+    attackLines.push(L(hit.narrative))
+  }
 
-    if (actionRows && actionRows.length > 0) {
-      const row = pickUnlockedAction(actionRows, skill.level)
-      dmg = rollDamageFromAction(row.damage, skill.level)
-      damageType = row.damage_type ?? '伤害'
-      const narr = substituteMudCombatPlaceholders(row.action, {
-        attacker: '你',
-        victim: DUMMY_NAME,
-        weapon,
-        verbWeapon,
-        limb,
-      })
-      lines.push(L(narr))
-    } else {
-      const skillName = getSkillDisplayName(catalog, skill.id)
-      dmg = Math.max(
-        1,
-        Math.floor(skill.level * 2.8) +
-          Math.floor(player.combat_exp / 60_000) +
-          randInt(6, 28),
-      )
-      damageType = '瘀伤'
-      lines.push(
-        L(`你一招「${skillName}」出手，打向${DUMMY_NAME}的${limb}。`),
-      )
-    }
+  let grantPlayerBusy = 0
+  if (advancePerformRound) {
+    grantPlayerBusy += advancePerformRound.grantPlayerBusyRounds ?? 0
+  } else if (perform) {
+    grantPlayerBusy = 1
+  }
+
+  if (oppBusyStart > 0 && dmg > 0) {
+    dmg = applyBusyVictimDamageBonus(dmg, oppBusyStart)
+    attackLines.push(L(`（${oppName}身形窒滞，闪避不灵。）`, 'status'))
   }
 
   const dummyHpAfterPlayer = nextCombat.opponentHp - dmg
   const dmgLineKind: LogLine['kind'] = perform ? 'perform' : 'default'
   if (dmg > 0) {
-    lines.push(L(`对${DUMMY_NAME}造成了 ${dmg} 点${damageType}。`, dmgLineKind))
-    lines.push(
+    attackLines.push(L(`对${oppName}造成了 ${dmg} 点${damageType}。`, dmgLineKind))
+    attackLines.push(
       L(
-        damageMsg(dmg, damageType, damageCtxPlayerAttacksDummy(limb)),
+        damageMsg(dmg, damageType, damageCtxPlayerAttacksOpponent(limb, oppName)),
         'default',
       ),
     )
   }
-  lines.push(
+  attackLines.push(
     L(
       reportStatusLine(
-        DUMMY_NAME,
+        oppName,
         snapshotFromDummyHp(dummyHpAfterPlayer, nextCombat.opponentMaxHp),
       ),
       'status',
     ),
   )
+  if (grantPlayerBusy > 0) {
+    attackLines.push(
+      L('（你招式未尽，气息未匀，下一式须臾方能递出。）', 'status'),
+    )
+  }
   let nextPlayer = { ...player }
 
   if (dummyHpAfterPlayer <= 0) {
-    lines.push(L(`${DUMMY_NAME}被打得木屑纷飞，桩身晃了晃，轰然倒地。`))
-    lines.push(L('你收功而立。'))
+    attackLines.push(L(defeatOpponentLine(nextCombat, oppName)))
+    attackLines.push(L('你收功而立。'))
     const bonus = randInt(15, 45)
     nextPlayer = {
       ...nextPlayer,
       combat_exp: nextPlayer.combat_exp + bonus,
     }
-    lines.push(L(`战斗经验 +${bonus}。`))
+    attackLines.push(L(`战斗经验 +${bonus}。`))
     return {
       player: nextPlayer,
       combat: { status: 'idle' },
-      lines,
+      attackLines,
+      counterLines,
     }
   }
 
@@ -219,14 +264,31 @@ export function resolveOneExchange(input: {
   let hitsLeft = nextCombat.dummyCounterHitsLeft ?? 0
 
   if (
-    taijiRound?.counterHitsLeft != null &&
-    taijiRound.counterMul != null
+    advancePerformRound?.counterHitsLeft != null &&
+    advancePerformRound.counterMul != null
   ) {
-    mul = taijiRound.counterMul
-    hitsLeft = taijiRound.counterHitsLeft
+    mul = advancePerformRound.counterMul
+    hitsLeft = advancePerformRound.counterHitsLeft
   }
 
-  if (skipDummyCounter) {
+  let skipCounter = skipDummyCounter
+  if (!skipCounter && oppBusyStart > 0) {
+    skipCounter = true
+  }
+
+  let nextOppBusy = oppBusyStart
+  if (skipCounter && oppBusyStart > 0) {
+    nextOppBusy -= 1
+  }
+  nextOppBusy += grantOpponentBusy
+
+  const nextPlayerBusy =
+    (nextCombat.playerBusyRounds ?? 0) + grantPlayerBusy
+
+  if (skipCounter) {
+    if (oppBusyStart > 0 && !skipDummyCounter) {
+      counterLines.push(L(`（${oppName}自顾不暇，无法反击。）`, 'status'))
+    }
     return {
       player: nextPlayer,
       combat: buildFightingState(
@@ -234,16 +296,19 @@ export function resolveOneExchange(input: {
         dummyHpAfterPlayer,
         mul,
         hitsLeft,
+        nextPlayerBusy,
+        nextOppBusy,
       ),
-      lines,
+      attackLines,
+      counterLines,
     }
   }
 
   let counterDmg = rollDummyNormalDamage()
   if (chanzijueFailPenalty) {
     counterDmg = Math.max(1, Math.floor(counterDmg * 1.48))
-    lines.push(
-      L('你缠敌不成，反露破绽，木人桩的反击格外沉重。', 'perform'),
+    counterLines.push(
+      L(`你缠敌不成，反露破绽，${oppName}的反击格外沉重。`, 'perform'),
     )
   }
   if (hitsLeft > 0) {
@@ -256,30 +321,29 @@ export function resolveOneExchange(input: {
   }
 
   const counterLimb = pickLimb()
-  lines.push(L(rollDummyNormalAttackNarrative(counterLimb)))
-  lines.push(L(`你受到了 ${counterDmg} 点瘀伤。`))
-  lines.push(
+  counterLines.push(L(rollOpponentCounterNarrative(counterLimb, oppName, dummyStyle)))
+  counterLines.push(L(`你受到了 ${counterDmg} 点瘀伤。`))
+  counterLines.push(
     L(
-      damageMsg(counterDmg, '瘀伤', damageCtxDummyAttacksPlayer(counterLimb)),
+      damageMsg(
+        counterDmg,
+        '瘀伤',
+        damageCtxOpponentAttacksPlayer(counterLimb, oppName, dummyStyle),
+      ),
       'default',
     ),
   )
 
-  const newEff = Math.max(0, nextPlayer.eff_kee - counterDmg)
-  nextPlayer = clampPlayerHp({
-    ...nextPlayer,
-    eff_kee: newEff,
-    kee: Math.min(nextPlayer.kee, newEff),
-  })
+  nextPlayer = applyKeeDamage(nextPlayer, counterDmg, '瘀伤')
 
-  lines.push(
+  counterLines.push(
     L(reportStatusLine('你', snapshotFromPlayer(nextPlayer)), 'status'),
   )
 
-  if (nextPlayer.eff_kee <= 0) {
+  if (isPlayerHpDefeated(nextPlayer)) {
     const recover = Math.max(1, Math.floor(nextPlayer.max_kee * 0.35))
-    lines.push(L('你气血耗尽，眼前一黑……'))
-    lines.push(L('片刻后你悠悠醒转，气血稍复。'))
+    counterLines.push(L('你气血耗尽，眼前一黑……'))
+    counterLines.push(L('片刻后你悠悠醒转，气血稍复。'))
     nextPlayer = clampPlayerHp({
       ...nextPlayer,
       eff_kee: recover,
@@ -288,7 +352,8 @@ export function resolveOneExchange(input: {
     return {
       player: nextPlayer,
       combat: { status: 'idle' },
-      lines,
+      attackLines,
+      counterLines,
     }
   }
 
@@ -299,8 +364,11 @@ export function resolveOneExchange(input: {
       dummyHpAfterPlayer,
       mul,
       hitsLeft,
+      nextPlayerBusy,
+      nextOppBusy,
     ),
-    lines,
+    attackLines,
+    counterLines,
   }
 }
 
@@ -309,18 +377,128 @@ function buildFightingState(
   opponentHp: number,
   mul: number,
   hitsLeft: number,
+  nextPlayerBusy: number,
+  nextOpponentBusy: number,
 ): DummyFighting {
   const base: DummyFighting = {
     status: 'fighting',
-    opponentId: DUMMY_ID,
+    opponentId: prev.opponentId,
     opponentHp,
     opponentMaxHp: prev.opponentMaxHp,
   }
+  if (prev.opponentName != null) base.opponentName = prev.opponentName
   if (hitsLeft > 0) {
     base.dummyCounterMul = mul
     base.dummyCounterHitsLeft = hitsLeft
   }
+  if (nextPlayerBusy > 0) base.playerBusyRounds = nextPlayerBusy
+  if (nextOpponentBusy > 0) base.opponentBusyRounds = nextOpponentBusy
   return base
+}
+
+/** 对齐 combatd：攻击方 busy 时无法出手，仅对手可能反击 */
+function resolveExchangePlayerBusy(input: {
+  catalog: SkillsPayload | null
+  skillBook: PlayerSkillBook
+  player: PlayerMudStats
+  combat: DummyFighting
+  oppName: string
+  dummyStyle: boolean
+}): DummyRoundResult {
+  const { player, combat, oppName, dummyStyle } = input
+  const attackLines: LogLine[] = [
+    L('你正忙着应战，旧力未消、新力难继，一时无法出手。', 'status'),
+  ]
+  const counterLines: LogLine[] = []
+  const nextPb = Math.max(0, (combat.playerBusyRounds ?? 0) - 1)
+  let nextOppBusy = combat.opponentBusyRounds ?? 0
+  let nextPlayer = { ...player }
+
+  let skipCounter = false
+  if (nextOppBusy > 0) {
+    skipCounter = true
+    nextOppBusy -= 1
+  }
+
+  let mul = combat.dummyCounterMul ?? 1
+  let hitsLeft = combat.dummyCounterHitsLeft ?? 0
+
+  if (skipCounter) {
+    counterLines.push(L(`（${oppName}亦在忙乱之中，未能趁隙反击。）`, 'status'))
+    return {
+      player: nextPlayer,
+      combat: buildFightingState(
+        combat,
+        combat.opponentHp,
+        mul,
+        hitsLeft,
+        nextPb,
+        nextOppBusy,
+      ),
+      attackLines,
+      counterLines,
+    }
+  }
+
+  let counterDmg = rollDummyNormalDamage()
+  if (hitsLeft > 0) {
+    counterDmg = Math.max(1, Math.floor(counterDmg * mul))
+    hitsLeft -= 1
+    if (hitsLeft <= 0) {
+      mul = 1
+      hitsLeft = 0
+    }
+  }
+
+  const counterLimb = pickLimb()
+  counterLines.push(L(rollOpponentCounterNarrative(counterLimb, oppName, dummyStyle)))
+  counterLines.push(L(`你受到了 ${counterDmg} 点瘀伤。`))
+  counterLines.push(
+    L(
+      damageMsg(
+        counterDmg,
+        '瘀伤',
+        damageCtxOpponentAttacksPlayer(counterLimb, oppName, dummyStyle),
+      ),
+      'default',
+    ),
+  )
+
+  nextPlayer = applyKeeDamage(nextPlayer, counterDmg, '瘀伤')
+  counterLines.push(
+    L(reportStatusLine('你', snapshotFromPlayer(nextPlayer)), 'status'),
+  )
+
+  if (isPlayerHpDefeated(nextPlayer)) {
+    const recover = Math.max(1, Math.floor(nextPlayer.max_kee * 0.35))
+    counterLines.push(L('你气血耗尽，眼前一黑……'))
+    counterLines.push(L('片刻后你悠悠醒转，气血稍复。'))
+    nextPlayer = clampPlayerHp({
+      ...nextPlayer,
+      eff_kee: recover,
+      kee: Math.min(recover, nextPlayer.kee),
+    })
+    return {
+      player: nextPlayer,
+      combat: { status: 'idle' },
+      attackLines,
+      counterLines,
+    }
+  }
+
+  return {
+    player: nextPlayer,
+    combat: buildFightingState(
+      combat,
+      combat.opponentHp,
+      mul,
+      hitsLeft,
+      nextPb,
+      nextOppBusy,
+    ),
+    attackLines,
+    counterLines,
+  }
 }
 
 export function haltDummyCombat(): LogLine[] {

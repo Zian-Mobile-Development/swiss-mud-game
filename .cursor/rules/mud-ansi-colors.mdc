@@ -1,0 +1,38 @@
+---
+description: Preserve MUD/LPC color tokens and ANSI when extracting text from mudlib or map data
+alwaysApply: true
+---
+
+# MUD 颜色与截取规范
+
+风云 / LPC 驱动下，玩家可见文本常带 **ANSI 转义序列**（如 `\u001b[1;31m`）或 **LPC 宏**（在源码里写作 `HIR`、`HIC` 等，编译进字符串后多为 ANSI）。从 `original/**/*.c`、战报、房间描述等**截取、搬运、写入 `map/*.json` 或文档**时，应**保留颜色信息**，不要擅自删掉 `\u001b[...]` 或 mud 里的颜色片段，除非目标环境明确只做纯文本（例如某处 UI 已统一 `stripAnsi`）。
+
+## 高亮色（HI*，常用于强调）
+
+| 代码 | 英文名 | 用途简述 |
+|------|--------|----------|
+| HIR | High Red | 亮红：危险、血量低、战斗提示 |
+| HIW | High White | 纯白：高亮、强对比 |
+| HIG | High Green | 亮绿：治愈、安全、成功 |
+| HIY | High Yellow | 亮黄：黄金、宝藏、系统警告 |
+| HIB | High Blue | 亮蓝：法力、水域、特殊魔法 |
+| HIM | High Magenta | 亮紫/洋红：稀有物、传送门 |
+| HIC | High Cyan | 亮青：频道、天空、NPC 对话 |
+
+## 普通色（暗色）
+
+| 代码 | 英文名 | 用途简述 |
+|------|--------|----------|
+| RED | Red | 暗红 |
+| WHT | White | 浅灰（常作默认文本） |
+| GRN | Green | 暗绿 |
+| YEL | Yellow | 暗黄/棕黄 |
+| BLU | Blue | 深蓝 |
+| MAG | Magenta | 深紫 |
+| CYN | Cyan | 青蓝 |
+| BLK | Black | 黑（注意背景，否则可能不可见） |
+
+## 与当前代码库的关系
+
+- **展示层**若需纯文本可读性，可局部使用 `web/src/lib/stripAnsi.ts`；**数据层**（如 `map/rooms.json`、`map/npc.json`、`map/objects.json` 的 `long`）若含 `\u001b` 或等价序列，应视为有意保留。
+- 从 `.c` 抄 `message_vision`、`set("long", ...)` 等字符串时，**连同 `HIR`/`NOR` 等颜色宏经预处理后的结果**一并保留；若只存源码宏名，需在文档中说明映射关系。

@@ -1,10 +1,12 @@
+import { npcTitleFromEntry } from '@/lib/npcBlueprint'
+import type { Room } from '@/types/mud'
 import type { RoomEntity } from '@/types/interaction'
+import { stripAnsi } from '@/lib/stripAnsi'
 
 /**
- * POC：按房间挂载场景实体（未从 rooms.json 抽取 objects，避免改管线）。
- * 起点三仙碑放一木人桩，便于试交互。
+ * 起点三仙碑木人桩（与数据无关，便于试交互）。
  */
-const BY_ROOM: Record<string, RoomEntity[]> = {
+const STATIC_BY_ROOM: Record<string, RoomEntity[]> = {
   '/d/baiyun/3xian': [
     {
       id: 'dummy',
@@ -17,6 +19,36 @@ const BY_ROOM: Record<string, RoomEntity[]> = {
   ],
 }
 
-export function getRoomEntities(roomId: string): RoomEntity[] {
-  return BY_ROOM[roomId] ?? []
+/**
+ * 合并静态实体 + 房间内 spawnNpcs（来自 rooms.json / set("objects")）。
+ */
+export function buildRoomEntities(
+  roomId: string,
+  room: Room | null | undefined,
+  npcCatalog: Record<string, Room> | null | undefined,
+): RoomEntity[] {
+  const out: RoomEntity[] = [...(STATIC_BY_ROOM[roomId] ?? [])]
+
+  for (const path of room?.spawnNpcs ?? []) {
+    const npc = npcCatalog?.[path]
+    if (!npc) continue
+    const name = npcTitleFromEntry(npc)
+    const lookRaw = npc.long?.trim() ?? '（无描述。）'
+    const look = stripAnsi(lookRaw.replace(/\\n/g, '\n'))
+    const slug = path.split('/').filter(Boolean).pop() ?? path
+    const aliases = new Set<string>([slug, slug.toLowerCase()])
+    for (const id of npc.lpc?.ids ?? []) {
+      const t = id.trim()
+      if (t) aliases.add(t.toLowerCase())
+    }
+    out.push({
+      id: path,
+      kind: 'npc',
+      name,
+      look,
+      aliases: [...aliases],
+    })
+  }
+
+  return out
 }

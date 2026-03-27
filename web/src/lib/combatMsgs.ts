@@ -234,24 +234,40 @@ export function reportStatusLine(
   return `（${subjectName}${inner}）`
 }
 
-/** 玩家攻击木人桩时的 damage_msg 上下文 */
-export function damageCtxPlayerAttacksDummy(limb: string): DamageMsgCtx {
+/** 玩家攻击当前对手（显示名来自 combat.opponentName） */
+export function damageCtxPlayerAttacksOpponent(
+  limb: string,
+  opponentDisplayName: string,
+): DamageMsgCtx {
   return {
     attackerName: '你',
-    victimName: '木人桩',
+    victimName: opponentDisplayName,
     limb,
     weapon: '长剑',
     victimPossessive: '其',
   }
 }
 
-/** 木人桩反击玩家 */
-export function damageCtxDummyAttacksPlayer(limb: string): DamageMsgCtx {
+/** 对手反击玩家；木人桩用木臂叙述，人类/NPC 用拳脚 */
+export function damageCtxOpponentAttacksPlayer(
+  limb: string,
+  opponentDisplayName: string,
+  dummyStyle: boolean,
+): DamageMsgCtx {
+  if (dummyStyle) {
+    return {
+      attackerName: '木人桩',
+      victimName: '你',
+      limb,
+      weapon: '木臂',
+      victimPossessive: '你',
+    }
+  }
   return {
-    attackerName: '木人桩',
+    attackerName: opponentDisplayName,
     victimName: '你',
     limb,
-    weapon: '木臂',
+    weapon: '拳脚',
     victimPossessive: '你',
   }
 }

@@ -35,8 +35,8 @@ export const INITIAL_PLAYER_STATS: PlayerMudStats = {
 }
 
 /**
- * 基本内功/轻功/招架/拳脚/基本剑法 + 太极剑法 + 杀人剑法；
- * `enableMap.sword` 决定 hit 时用的剑法（当前为 sharen-sword，可改为 taiji-sword）。
+ * 基本内功/轻功/招架/拳脚/基本剑法/基本杖法 + 太极剑法 + 杀人剑法 + 打狗棒法；
+ * `enableMap.sword` / `enableMap.staff` 决定普通攻击时的武功。
  */
 export const INITIAL_SKILL_BOOK: PlayerSkillBook = {
   levels: {
@@ -46,8 +46,10 @@ export const INITIAL_SKILL_BOOK: PlayerSkillBook = {
     parry: 80,
     unarmed: 80,
     sword: 80,
-    'taiji-sword': 120,
+    staff: 80,
+    'taiji-sword': 300,
     'sharen-sword': 120,
+    'dagou-stick': 200,
   },
   /** 与 skills.c 中 lrn 一致；示例值满足部分「可升级」紫色条件 */
   learned: {
@@ -57,10 +59,12 @@ export const INITIAL_SKILL_BOOK: PlayerSkillBook = {
     parry: 7000,
     unarmed: 7000,
     sword: 7000,
+    staff: 7000,
     'taiji-sword': 15000,
     'sharen-sword': 15000,
+    'dagou-stick': 15000,
   },
   enableMap: {
-    sword: 'sharen-sword',
+    staff: 'dagou-stick',
   },
 }

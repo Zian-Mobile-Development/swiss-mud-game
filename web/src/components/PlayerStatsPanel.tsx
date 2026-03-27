@@ -1,26 +1,39 @@
-import { pctEffOfMax } from '@/lib/formatHp'
 import type { PlayerMudStats } from '@/types/player'
 
 type Props = {
   stats: PlayerMudStats
 }
 
-function pctBar(label: string, current: number, eff: number, max: number) {
-  const p = max > 0 ? Math.min(100, pctEffOfMax(eff, max)) : 100
+/**
+ * 当前值 / 有效上限（eff_*）；体质极限（max_*）仅在 eff < max 时显示。
+ */
+function vitalBar(
+  label: string,
+  current: number,
+  effectiveMax: number,
+  absoluteMax: number,
+) {
+  const pct =
+    effectiveMax > 0
+      ? Math.min(100, Math.round((current * 100) / effectiveMax))
+      : 100
   return (
     <div className="space-y-0.5">
-      <div className="flex justify-between text-[11px] text-zinc-500">
-        <span>{label}</span>
-        <span>
-          {current} / {eff} / {max}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-[11px]">
+        <span className="text-zinc-500">{label}</span>
+        <span className="font-mono text-zinc-200">
+          {current} / {effectiveMax}
         </span>
       </div>
       <div className="h-1.5 overflow-hidden rounded bg-zinc-800">
         <div
           className="h-full rounded bg-emerald-600/90 transition-[width]"
-          style={{ width: `${p}%` }}
+          style={{ width: `${pct}%` }}
         />
       </div>
+      {absoluteMax > effectiveMax ? (
+        <p className="text-[10px] text-zinc-600">体质极限 {absoluteMax}</p>
+      ) : null}
     </div>
   )
 }
@@ -41,10 +54,13 @@ export function PlayerStatsPanel({ stats }: Props) {
       <h3 className="border-b border-zinc-800 pb-2 text-[11px] font-medium uppercase tracking-wider text-amber-600/90">
         人物状态（hp）
       </h3>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {pctBar('精力 · gin', stats.gin, stats.eff_gin, stats.max_gin)}
-        {pctBar('气血 · kee', stats.kee, stats.eff_kee, stats.max_kee)}
-        {pctBar('心神 · sen', stats.sen, stats.eff_sen, stats.max_sen)}
+      <p className="text-[10px] leading-snug text-zinc-600">
+        下栏数字为「当前 / 有效上限」；条为当前占有效上限。气血有效上限仅在被兵刃所伤时降低，瘀伤等只扣当前。
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {vitalBar('精力 · gin', stats.gin, stats.eff_gin, stats.max_gin)}
+        {vitalBar('气血 · kee', stats.kee, stats.eff_kee, stats.max_kee)}
+        {vitalBar('心神 · sen', stats.sen, stats.eff_sen, stats.max_sen)}
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono text-[11px]">
         <dt className="text-zinc-500">灵力 atman</dt>

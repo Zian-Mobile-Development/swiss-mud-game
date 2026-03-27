@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from 'react'
+import { Button } from '@/components/ui/Button'
 
 type Props = {
   onSubmit: (raw: string) => void
@@ -106,13 +107,9 @@ export function CommandInput({ onSubmit, disabled }: Props) {
         placeholder="输入指令，如 hp、perform shouzijue"
         className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-700 focus:outline-none disabled:opacity-50"
       />
-      <button
-        type="submit"
-        disabled={disabled}
-        className="rounded border border-emerald-800 bg-emerald-950 px-4 py-2 text-sm text-emerald-100 hover:bg-emerald-900 disabled:opacity-50"
-      >
+      <Button type="submit" variant="submit" disabled={disabled}>
         发送
-      </button>
+      </Button>
     </form>
   )
 }

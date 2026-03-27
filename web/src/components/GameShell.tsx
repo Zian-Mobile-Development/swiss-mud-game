@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { CommandInput } from '@/components/CommandInput'
+import { Button } from '@/components/ui/Button'
 import { OutputLog } from '@/components/OutputLog'
 import { PlayerSkillsPanel } from '@/components/PlayerSkillsPanel'
 import { PlayerStatsPanel } from '@/components/PlayerStatsPanel'
@@ -8,19 +10,27 @@ import {
   DUMMY_ID,
   DUMMY_MAX_HP,
   DUMMY_NAME,
+  NPC_DEFAULT_MAX_HP,
   haltDummyCombat,
   resolveOneExchange,
   type DummyFighting,
 } from '@/lib/combatDummy'
 import type { SkillPerformEntry } from '@/lib/skillPerform'
+import {
+  COMBAT_LINE_DELAY_MS,
+  COMBAT_TURN_BREAK_MS,
+  isPlayerCombatBusy,
+  roundGapMsAfterExchange,
+} from '@/lib/combatBusy'
 import { sleepAbortable } from '@/lib/delay'
 import { entityActionLines, findEntityByToken } from '@/lib/entityInteractions'
 import { formatHpLines } from '@/lib/formatHp'
 import { loadGameData } from '@/lib/loadGameData'
-import { getRoomEntities } from '@/lib/roomEntities'
+import { npcMaxKeeOrUndefined } from '@/lib/npcBlueprint'
+import { buildRoomEntities } from '@/lib/roomEntities'
 import { resolvePerform } from '@/lib/skillPerform'
 import { labelDirection } from '@/lib/directions'
-import type { CombatState } from '@/types/combat'
+import type { CombatState, DummyRoundResult } from '@/types/combat'
 import type { EntityVerb } from '@/types/interaction'
 import {
   formatEnableChannelQuery,
@@ -33,8 +43,15 @@ import {
   INITIAL_PLAYER_STATS,
   INITIAL_SKILL_BOOK,
 } from '@/lib/playerDefaults'
+import { tickNaturalRegen } from '@/lib/playerRegen'
 import type { LogKind, LogLine } from '@/types/logLine'
-import type { Room, RoomsPayload, SkillsPayload } from '@/types/mud'
+import type {
+  NpcsPayload,
+  ObjectsPayload,
+  Room,
+  RoomsPayload,
+  SkillsPayload,
+} from '@/types/mud'
 import type { PlayerMudStats, PlayerSkillBook } from '@/types/player'
 
 const START_ROOM = '/d/baiyun/3xian'
@@ -50,17 +67,21 @@ async function waitUntilCombatNotBusy(
   }
 }
 
-/** 战报逐行出现（数值越大攻击节奏越慢） */
-const COMBAT_LINE_DELAY_MS = 160
-/** 每完整交锋结束后、下一回合前 */
-const COMBAT_ROUND_GAP_MS = 900
 /** 开战白场与首轮之间 */
 const COMBAT_OPENING_GAP_MS = 750
+/** 气血 / 精力 / 心神自然恢复间隔（与 tickNaturalRegen 配套） */
+const NATURAL_REGEN_MS = 1000
 
 type LoadState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; rooms: RoomsPayload; skills: SkillsPayload }
+  | {
+      status: 'ready'
+      rooms: RoomsPayload
+      skills: SkillsPayload
+      npcs: NpcsPayload
+      objects: ObjectsPayload
+    }
 
 export function GameShell() {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
@@ -90,6 +111,14 @@ export function GameShell() {
   }, [combat])
 
   useEffect(() => {
+    if (load.status !== 'ready') return
+    const id = window.setInterval(() => {
+      setPlayer((prev) => tickNaturalRegen(prev))
+    }, NATURAL_REGEN_MS)
+    return () => window.clearInterval(id)
+  }, [load.status])
+
+  useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
@@ -103,6 +132,8 @@ export function GameShell() {
           status: 'ready',
           rooms: data.rooms,
           skills: data.skills,
+          npcs: data.npcs,
+          objects: data.objects,
         })
         setLog((prev) => [
           ...prev,
@@ -111,7 +142,7 @@ export function GameShell() {
             kind: 'meta',
           },
           {
-            text: `已载入 ${Object.keys(data.rooms.rooms).length} 个房间、${data.skills.stats.skillFiles} 项武功。`,
+            text: `已载入 ${Object.keys(data.rooms.rooms).length} 个房间、${Object.keys(data.npcs.npcs).length} 个 NPC、${Object.keys(data.objects.objects).length} 个物件、${data.skills.stats.skillFiles} 项武功。`,
             kind: 'meta',
           },
           {
@@ -119,11 +150,11 @@ export function GameShell() {
             kind: 'meta',
           },
           {
-            text: '三仙碑木人桩：点「攻击」或 hit/kill dummy；战报会逐步显示直至一方气血归零。',
+            text: '三仙碑：木人桩与房内 NPC（如游方客）可点「攻击」或 hit/kill dummy、hit 全路径；战报逐行显示。',
             kind: 'meta',
           },
           {
-            text: '当前 enable 剑法为杀人剑法（sharen-sword），战中可 perform sharenruma；亦学过太极剑可 perform shouzijue 等。',
+            text: '当前 enable 杖法为打狗棒法（dagou-stick），战中可 perform chuozijue、banzijue、tianxiawugou 等；若改 enable sword 则可用 sharenruma / 太极招式。',
             kind: 'meta',
           },
         ])
@@ -148,7 +179,14 @@ export function GameShell() {
     return roomsMap[roomId] ?? null
   }, [roomsMap, roomId])
 
-  const roomEntities = useMemo(() => getRoomEntities(roomId), [roomId])
+  const roomEntities = useMemo(() => {
+    if (load.status !== 'ready') return []
+    return buildRoomEntities(
+      roomId,
+      load.rooms.rooms[roomId],
+      load.npcs.npcs,
+    )
+  }, [roomId, load])
 
   const resolveShort = useCallback(
     (id: string) => {
@@ -165,42 +203,85 @@ export function GameShell() {
   )
 
   const appendLog = useCallback((a: string | LogLine, kind: LogKind = 'default') => {
-    if (typeof a === 'string') {
-      setLog((prev) => [...prev, { text: a, kind }])
-    } else {
-      setLog((prev) => [...prev, a])
-    }
+    flushSync(() => {
+      if (typeof a === 'string') {
+        setLog((prev) => [...prev, { text: a, kind }])
+      } else {
+        setLog((prev) => [...prev, a])
+      }
+    })
   }, [])
+
+  /** 一来一回：先播你方出手，再停顿，再播对方还击 */
+  const playCombatRoundResult = useCallback(
+    async (r: DummyRoundResult, signal: AbortSignal) => {
+      const LINE_MS = COMBAT_LINE_DELAY_MS
+      for (const line of r.attackLines) {
+        if (signal.aborted) return
+        appendLog(line)
+        await sleepAbortable(LINE_MS, signal)
+      }
+      if (r.counterLines.length > 0) {
+        if (signal.aborted) return
+        await sleepAbortable(COMBAT_TURN_BREAK_MS, signal)
+        for (const line of r.counterLines) {
+          if (signal.aborted) return
+          appendLog(line)
+          await sleepAbortable(LINE_MS, signal)
+        }
+      }
+    },
+    [appendLog],
+  )
 
   const executeAttack = useCallback(
     async (targetToken: string) => {
       if (combatBusyRef.current) return
-      const entities = getRoomEntities(roomId)
+      const entities = roomEntities
       const entity = findEntityByToken(entities, targetToken)
-      if (!entity || entity.id !== DUMMY_ID) {
+      if (!entity || (entity.kind !== 'dummy' && entity.kind !== 'npc')) {
         appendLog('这里没有这个东西。')
         return
       }
+      const c0 = combatRef.current
+      if (c0.status === 'fighting' && c0.opponentId !== entity.id) {
+        appendLog('你正与旁人交手，无暇分神。')
+        return
+      }
+
       const controller = new AbortController()
       attackAbortRef.current = controller
       const signal = controller.signal
 
       combatBusyRef.current = true
       setCombatBusy(true)
-      const LINE_MS = COMBAT_LINE_DELAY_MS
-      const ROUND_GAP_MS = COMBAT_ROUND_GAP_MS
       try {
         let p = playerRef.current
         let c: CombatState = combatRef.current
 
         if (c.status === 'idle') {
-          c = {
-            status: 'fighting',
-            opponentId: DUMMY_ID,
-            opponentHp: DUMMY_MAX_HP,
-            opponentMaxHp: DUMMY_MAX_HP,
+          if (entity.kind === 'dummy') {
+            c = {
+              status: 'fighting',
+              opponentId: DUMMY_ID,
+              opponentName: DUMMY_NAME,
+              opponentHp: DUMMY_MAX_HP,
+              opponentMaxHp: DUMMY_MAX_HP,
+            }
+          } else {
+            const npcRow =
+              load.status === 'ready' ? load.npcs.npcs[entity.id] : undefined
+            const maxHp =
+              npcMaxKeeOrUndefined(npcRow) ?? NPC_DEFAULT_MAX_HP
+            c = {
+              status: 'fighting',
+              opponentId: entity.id,
+              opponentName: entity.name,
+              opponentHp: maxHp,
+              opponentMaxHp: maxHp,
+            }
           }
-          appendLog(`你摆开架势，与${DUMMY_NAME}交起手来！`)
+          appendLog(`你摆开架势，与${entity.name}交起手来！`)
           setCombat(c)
           combatRef.current = c
           setPlayer(p)
@@ -242,12 +323,7 @@ export function GameShell() {
           setCombat(c)
           combatRef.current = c
 
-          for (const line of r.lines) {
-            if (signal.aborted) break
-            appendLog(line)
-            await sleepAbortable(LINE_MS, signal)
-          }
-
+          await playCombatRoundResult(r, signal)
           if (signal.aborted) {
             const why = attackStopReasonRef.current
             if (why !== 'halt' && why !== 'perform') {
@@ -258,7 +334,7 @@ export function GameShell() {
           }
 
           if (c.status === 'fighting') {
-            await sleepAbortable(ROUND_GAP_MS, signal)
+            await sleepAbortable(roundGapMsAfterExchange(c), signal)
           }
         }
         if (guard >= 2000 && c.status === 'fighting') {
@@ -273,7 +349,7 @@ export function GameShell() {
         setCombatBusy(false)
       }
     },
-    [appendLog, roomId, skillBook, skillsCatalog],
+    [appendLog, load, playCombatRoundResult, roomEntities, skillBook, skillsCatalog],
   )
 
   const executePerformCombat = useCallback(
@@ -287,13 +363,14 @@ export function GameShell() {
 
       let p = playerRef.current
       let c = combatRef.current
-      if (c.status !== 'fighting' || c.opponentId !== DUMMY_ID) {
-        appendLog('你未在与木人桩战斗，无法对战中施展特技。')
+      if (c.status !== 'fighting') {
+        appendLog('你未在战斗中，无法施展特技。')
         return
       }
 
       combatBusyRef.current = true
       setCombatBusy(true)
+      const performSignal = new AbortController()
       try {
         const r = resolveOneExchange({
           catalog: skillsCatalog,
@@ -309,8 +386,11 @@ export function GameShell() {
         playerRef.current = p
         setCombat(c)
         combatRef.current = c
-        for (const line of r.lines) {
-          appendLog(line)
+        await playCombatRoundResult(r, performSignal.signal)
+        if (c.status === 'fighting') {
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, roundGapMsAfterExchange(c))
+          })
         }
       } finally {
         combatBusyRef.current = false
@@ -318,13 +398,13 @@ export function GameShell() {
       }
 
       /** perform 会 abort 自动抢攻循环；特技结算后若仍在战，须重新进入互攻回合 */
-      if (c.status === 'fighting' && c.opponentId === DUMMY_ID) {
+      if (c.status === 'fighting') {
         playerRef.current = p
         combatRef.current = c
-        void executeAttack(DUMMY_ID)
+        void executeAttack(c.opponentId)
       }
     },
-    [appendLog, executeAttack, skillBook, skillsCatalog],
+    [appendLog, executeAttack, playCombatRoundResult, skillBook, skillsCatalog],
   )
 
   const onExit = useCallback(
@@ -346,14 +426,17 @@ export function GameShell() {
 
   const onEntityInteract = useCallback(
     (entityId: string, verb: EntityVerb) => {
-      const list = getRoomEntities(roomId)
-      const entity = list.find((e) => e.id === entityId)
+      const entity = roomEntities.find((e) => e.id === entityId)
       if (!entity) {
         appendLog('这里没有这个东西。')
         return
       }
       if (verb === 'hit') {
         if (combatBusyRef.current) return
+        if (isPlayerCombatBusy(combatRef.current)) {
+          appendLog('你正忙着调匀气息，无暇抢攻。')
+          return
+        }
         void executeAttack(entity.id)
         return
       }
@@ -361,7 +444,7 @@ export function GameShell() {
         appendLog(line)
       }
     },
-    [appendLog, executeAttack, roomId],
+    [appendLog, executeAttack, roomEntities],
   )
 
   const runCommand = useCallback(
@@ -452,7 +535,7 @@ export function GameShell() {
           appendLog('你想察看什么？')
           return
         }
-        const entity = findEntityByToken(getRoomEntities(roomId), targetArg)
+        const entity = findEntityByToken(roomEntities, targetArg)
         if (!entity) {
           appendLog('这里没有这个东西。')
           return
@@ -467,7 +550,7 @@ export function GameShell() {
       if (performVerbs.has(w0)) {
         if (!targetArg) {
           appendLog(
-            '用法：perform <招式id>，例如 perform sharenruma、perform shouzijue 或 perform taiji-sword.shouzijue。',
+            '用法：perform <招式id>，例如 perform chuozijue、perform sharenruma 或 perform taiji-sword.shouzijue。',
           )
           return
         }
@@ -494,13 +577,17 @@ export function GameShell() {
           )
           return
         }
-        if (combat.status === 'fighting' && combat.opponentId === DUMMY_ID) {
+        if (combatRef.current.status === 'fighting') {
+          if (isPlayerCombatBusy(combatRef.current)) {
+            appendLog('你正忙着调匀气息，无暇施展特技。')
+            return
+          }
           void executePerformCombat(resolved)
           return
         }
         const label = resolved.entry.name ?? resolved.entry.id
         appendLog(
-          `你凝神运力，施展「${label}」……（当前未与木人桩战斗，仅作演示。）`,
+          `你凝神运力，施展「${label}」……（当前未在战斗中，仅作演示。）`,
         )
         return
       }
@@ -508,13 +595,20 @@ export function GameShell() {
       if (attackVerbs.has(w0)) {
         const token =
           targetArg ||
-          (combat.status === 'fighting' ? DUMMY_ID : '')
+          (combat.status === 'fighting' ? combat.opponentId : '')
         if (!token) {
           appendLog('你想攻击什么？')
           return
         }
         if (combatBusyRef.current) {
           appendLog('（请稍候，战斗进行中…）')
+          return
+        }
+        if (
+          combatRef.current.status === 'fighting' &&
+          isPlayerCombatBusy(combatRef.current)
+        ) {
+          appendLog('你正忙着调匀气息，无法抢攻。')
           return
         }
         void executeAttack(token)
@@ -528,7 +622,7 @@ export function GameShell() {
       combat,
       executeAttack,
       executePerformCombat,
-      roomId,
+      roomEntities,
       setSkillBook,
       skillBook,
       skillsCatalog,
@@ -556,13 +650,13 @@ export function GameShell() {
     return (
       <div className="mx-auto flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8 text-center text-amber-200">
         <p>房间不存在：{roomId}</p>
-        <button
-          type="button"
-          className="mt-4 rounded border border-amber-700 px-4 py-2 text-sm"
+        <Button
+          variant="amberOutline"
+          className="mt-4"
           onClick={() => setRoomId(START_ROOM)}
         >
           回到起点
-        </button>
+        </Button>
       </div>
     )
   }
@@ -593,10 +687,13 @@ export function GameShell() {
             onEntityInteract={onEntityInteract}
             interactionDisabled={combatBusy}
             fightingOpponent={
-              combat.status === 'fighting' &&
-              combat.opponentId === DUMMY_ID
+              combat.status === 'fighting'
                 ? {
-                    name: '木人桩',
+                    name:
+                      combat.opponentName ??
+                      (combat.opponentId === DUMMY_ID
+                        ? DUMMY_NAME
+                        : combat.opponentId),
                     hp: combat.opponentHp,
                     maxHp: combat.opponentMaxHp,
                   }
