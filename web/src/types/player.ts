@@ -51,6 +51,10 @@ export type PlayerSkillBook = {
   levels: Record<string, number>
   /** skill id → 已投入潜能（query_learned），用于 skills 行末 XXXXX 与变色条件 */
   learned?: Record<string, number>
-  /** enable 通道（如 sword）→ 施展时使用的武功 id（如 taiji-sword） */
+  /**
+   * enable 通道 → 施展时使用的武功 id。
+   * 如 sword→太极剑法、staff→打狗棒法、force→静行心法/寒梅心法、
+   * dodge/move→金虹步法/暗香浮影等（对应 `skill_map`；轻功 step 两道常同步）。
+   */
   enableMap: Record<string, string>
 }

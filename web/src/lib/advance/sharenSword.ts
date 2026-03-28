@@ -2,6 +2,7 @@
  * 杀人剑法 advance：杀人如麻（整回合特技）
  * 对应 original/daemon/class/assassin/sharen-sword/sharenruma.c
  */
+import { randInt } from '@/lib/rand'
 import {
   damageCtxOpponentAttacksPlayer,
   damageCtxPlayerAttacksOpponent,
@@ -58,9 +59,6 @@ const WHERE = [
 const COOLDOWN_MS = 20_000
 const HIGH_DAMAGE_ROLL_CHANCE = 3
 
-function randInt(lo: number, hi: number): number {
-  return Math.floor(Math.random() * (hi - lo + 1)) + lo
-}
 
 function L(text: string, kind: LogLine['kind'] = 'default'): LogLine {
   return { text, kind }

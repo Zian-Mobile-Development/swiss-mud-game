@@ -8,6 +8,7 @@
  * - 缠/流沙/粘：busy 类
  * - 三才：多段连击
  */
+import type { PerformRoundResolution } from '@/lib/combat/performRoundTypes'
 import type { LogLine } from '@/types/logLine'
 import type { SkillPerformEntry } from '@/lib/skillPerform'
 import type { WeaponDisplay } from '@/lib/skillCombat'
@@ -23,6 +24,7 @@ import {
   WHT,
   YEL,
 } from '@/lib/mudAnsi'
+import { randInt } from '@/lib/rand'
 
 export const TAIJI_SWORD_SKILL_ID = 'taiji-sword' as const
 
@@ -35,10 +37,6 @@ function sancaiStyleLine(index: number, opponentName: string): string {
     `${HIG}\n鬼神合其吉凶－－${HIM}森森剑影漫天飞舞，忽聚忽分八方游走，疾如迅雷狂泻，分打${opponentName}${HIM}各处要害！\n${NOR}`,
   ]
   return `${HIR}${styles[Math.min(index, styles.length - 1)]}${NOR}`
-}
-
-function randInt(lo: number, hi: number): number {
-  return Math.floor(Math.random() * (hi - lo + 1)) + lo
 }
 
 function L(text: string, kind: LogLine['kind'] = 'default'): LogLine {
@@ -85,19 +83,8 @@ function sancaiStrikeCount(skillLevel: number): number {
   return 2
 }
 
-export type TaijiPerformResolution = {
-  lines: LogLine[]
-  dmgToDummy: number
-  damageType: string
-  skipDummyCounter: boolean
-  chanzijueFailPenalty: boolean
-  counterMul?: number
-  counterHitsLeft?: number
-  /** 对齐 start_busy：成功 busy 后，对手额外若干回合无法反击（本回合已由 skipDummyCounter 处理） */
-  grantOpponentBusyRounds?: number
-  /** 对齐 start_busy：施展后自身若干交锋内无法出招（由 combatDummy 写入 playerBusyRounds） */
-  grantPlayerBusyRounds?: number
-}
+/** @deprecated 使用 PerformRoundResolution */
+export type TaijiPerformResolution = PerformRoundResolution
 
 export function resolveTaijiPerform(params: {
   entry: SkillPerformEntry
@@ -106,7 +93,7 @@ export function resolveTaijiPerform(params: {
   opponentName: string
   /** 与 wield 后手中兵器名一致；徒手时回退为「长剑」叙述 */
   weaponDisplay?: WeaponDisplay | null
-}): TaijiPerformResolution | null {
+}): PerformRoundResolution | null {
   const { entry, skillLevel, combatExp, opponentName, weaponDisplay } = params
   const bladeName = weaponDisplay?.weapon ?? '长剑'
   const id = entry.id

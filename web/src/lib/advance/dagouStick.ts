@@ -8,6 +8,7 @@
  * - 引字诀：劲力牵引，成则重击，败则被化开
  */
 import { HIR, HIY, NOR } from '@/lib/mudAnsi'
+import { randInt } from '@/lib/rand'
 import {
   pickLimb,
   weaponDisplayForSkill,
@@ -15,13 +16,9 @@ import {
 } from '@/lib/skillCombat'
 import type { SkillPerformEntry } from '@/lib/skillPerform'
 import type { LogLine } from '@/types/logLine'
-import type { TaijiPerformResolution } from './taijiSword'
+import type { PerformRoundResolution } from '@/lib/combat/performRoundTypes'
 
 export const DAGOU_STICK_SKILL_ID = 'dagou-stick' as const
-
-function randInt(lo: number, hi: number): number {
-  return Math.floor(Math.random() * (hi - lo + 1)) + lo
-}
 
 function L(text: string, kind: LogLine['kind'] = 'default'): LogLine {
   return { text, kind }
@@ -48,7 +45,7 @@ export function resolveDagouPerform(params: {
   combatExp: number
   opponentName: string
   weaponDisplay?: WeaponDisplay | null
-}): TaijiPerformResolution | null {
+}): PerformRoundResolution | null {
   const { entry, skillLevel, combatExp, opponentName, weaponDisplay } = params
   const id = entry.id
   const wName = () => weaponDisplayForSkill(DAGOU_STICK_SKILL_ID, weaponDisplay).weapon

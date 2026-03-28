@@ -175,8 +175,21 @@ export function tryEnable(
   }
 
   if (mapTo === 'none') {
+    const prevMapped = book.enableMap[ch]
     const next = { ...book, enableMap: { ...book.enableMap } }
     delete next.enableMap[ch]
+    /** step 轻功 dodge/move 成对时，停一道则撤另一道 */
+    if (prevMapped && catalog?.skills?.[prevMapped]) {
+      const mu = mergeSkillUsage(catalog, prevMapped)
+      if (mu.dodge && mu.move && mu.dodge >= 1 && mu.move >= 1) {
+        if (ch === 'dodge' && next.enableMap['move'] === prevMapped) {
+          delete next.enableMap['move']
+        }
+        if (ch === 'move' && next.enableMap['dodge'] === prevMapped) {
+          delete next.enableMap['dodge']
+        }
+      }
+    }
     const label = catalog?.enableTypes?.[ch] ?? ch
     return {
       ok: true,
@@ -228,16 +241,27 @@ export function tryEnable(
     }
   }
 
+  let enableMap: Record<string, string> = { ...book.enableMap, [ch]: mapTo }
+  /** 轻功类 step：同时 valid_enable(dodge) 与 valid_enable(move)，对齐 map_skill 两道一起 */
+  const u = mergeSkillUsage(catalog, mapTo)
+  if (u.dodge && u.dodge >= 1 && u.move && u.move >= 1) {
+    enableMap = { ...enableMap, dodge: mapTo, move: mapTo }
+  }
+
   const next: PlayerSkillBook = {
     ...book,
-    enableMap: { ...book.enableMap, [ch]: mapTo },
+    enableMap,
   }
   const label = catalog?.enableTypes?.[ch] ?? ch
   const advName = getSkillDisplayName(catalog, mapTo)
+  const extra =
+    u.dodge && u.dodge >= 1 && u.move && u.move >= 1
+      ? '（闪躲术、轻功通道已同时指向该步法）'
+      : ''
   return {
     ok: true,
     book: next,
-    message: `开始使用「${label}」的特殊技能「${advName}」。`,
+    message: `开始使用「${label}」的特殊技能「${advName}」。${extra}`,
   }
 }
 

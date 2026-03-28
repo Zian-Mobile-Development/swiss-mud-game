@@ -15,6 +15,7 @@ import {
 import { getSkillDisplayName, getSkillType } from '@/lib/skillCatalog'
 import type { SkillsPayload } from '@/types/mud'
 import type { PlayerMudStats, PlayerSkillBook } from '@/types/player'
+import { approxSkillPower } from '@/lib/combatFormulas'
 import {
   getWieldedEnableChannel,
   type PlayerWeaponState,
@@ -52,15 +53,6 @@ function approxBasicDamage(me: PlayerMudStats, str: number): number {
 
 function approxBasicArmor(level: number): number {
   return Math.max(0, Math.floor(level * 2.2))
-}
-
-function approxSkillPower(
-  level: number,
-  combatExp: number,
-  skillLevel: number,
-): number {
-  const expPart = Math.floor(Math.sqrt(Math.max(0, combatExp)) / 80)
-  return Math.floor(12 + level * 3 + skillLevel * 2 + expPart)
 }
 
 function padName(s: string, w: number): string {

@@ -529,14 +529,24 @@ const CLASS_DIR = path.join(MUDLIB_ROOT, "daemon", "class");
 /**
  * 从单个 perform 特技文件里粗提「招式名」与等级门槛（启发式，供 POC 展示）。
  */
-function parsePerformMeta(content) {
-  const nameM = content.match(/『([^』]{1,20})』/);
-  const name = nameM ? nameM[1].trim() : null;
+function parsePerformMeta(content, performId) {
+  let nameM = content.match(/『([^』]{1,20})』/);
+  let name = nameM ? nameM[1].trim() : null;
+
+  /** 无 『…』 标题时：静行 concentrate.c / heal.c 等 */
+  if (!name && performId === "concentrate" && content.includes("聚神诀")) {
+    name = "聚神诀";
+  }
+  if (!name && performId === "heal" && content.includes("运功疗伤")) {
+    name = "运功疗伤";
+  }
 
   let minSkillLevel = null;
   const levelChecks = [
     /\(int\)\s*me->query_skill\([^)]+\)\s*<\s*(\d+)/,
     /query_skill\s*\(\s*"[^"]+"\s*,\s*\d+\s*\)\s*<\s*(\d+)/,
+    /if\s*\(\s*lvl\s*<\s*(\d+)\s*\)/,
+    /if\s*\(\s*skill\s*<\s*(\d+)\s*\)/,
     /if\s*\(\s*extra\s*<\s*(\d+)\s*\)/,
     /需要(\d+)级的太极剑法/,
     /需要(\d+)级/,
@@ -567,7 +577,7 @@ function extractPerformForSkill(skillBase, skillClass) {
     const id = fn.slice(0, -2);
     const rel = path.relative(MUDLIB_ROOT, fp).replace(/\\/g, "/");
     const raw = fs.readFileSync(fp, "utf8");
-    const meta = parsePerformMeta(raw);
+    const meta = parsePerformMeta(raw, id);
     out.push({
       id,
       file: rel,

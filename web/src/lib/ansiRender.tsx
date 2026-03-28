@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-
-const ESC = '\u001b'
+import { ESC } from '@/lib/mudAnsi'
 
 /** Dim ANSI foreground (30–37) */
 const FG_DIM: Record<number, string> = {

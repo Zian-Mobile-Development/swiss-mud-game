@@ -11,7 +11,6 @@ import {
   DUMMY_MAX_HP,
   DUMMY_NAME,
   NPC_DEFAULT_MAX_HP,
-  haltDummyCombat,
   resolveOneExchange,
   type DummyFighting,
 } from '@/lib/combatDummy'
@@ -24,21 +23,14 @@ import {
 } from '@/lib/combatBusy'
 import { sleepAbortable } from '@/lib/delay'
 import { entityActionLines, findEntityByToken } from '@/lib/entityInteractions'
-import { formatHpLines } from '@/lib/formatHp'
-import { formatScoreLines } from '@/lib/formatScore'
+import { formatEnabledForceSummary, formatEnabledStepSummary } from '@/lib/enableSummary'
 import { loadGameData } from '@/lib/loadGameData'
 import { npcMaxKeeOrUndefined } from '@/lib/npcBlueprint'
 import { buildRoomEntities } from '@/lib/roomEntities'
-import { formatEnvironmentLook } from '@/lib/roomLook'
-import { resolvePerform } from '@/lib/skillPerform'
 import { labelDirection } from '@/lib/directions'
 import type { CombatState, DummyRoundResult } from '@/types/combat'
 import type { EntityVerb } from '@/types/interaction'
 import {
-  formatEnableChannelQuery,
-  formatEnableHelp,
-  formatEnableList,
-  getPerformEnableBlockMessage,
   getPrimaryEnableChannelForSkill,
   tryEnable,
 } from '@/lib/enableSkill'
@@ -47,13 +39,11 @@ import {
   INITIAL_SKILL_BOOK,
 } from '@/lib/playerDefaults'
 import {
-  formatInventoryLines,
   formatWieldedSummary,
   INITIAL_WEAPON_STATE,
-  tryUnwield,
-  tryWield,
   type PlayerWeaponState,
 } from '@/lib/weaponEquipment'
+import { useCommands } from '@/hooks/useCommands'
 import { tickNaturalRegen } from '@/lib/playerRegen'
 import type { LogKind, LogLine } from '@/types/logLine'
 import type {
@@ -172,15 +162,7 @@ export function GameShell() {
           {
             text: '输入 hp 查看气血、精力、内力等（与原版 hp 指令相同字段）。',
             kind: 'meta',
-          },
-          {
-            text: '三仙碑：木人桩与房内 NPC（如游方客）可点「攻击」或 hit/kill dummy、hit 全路径；战报逐行显示。',
-            kind: 'meta',
-          },
-          {
-            text: '当前 enable 杖法为打狗棒法（dagou-stick），战中可 perform chuozijue、banzijue、tianxiawugou 等；若改 enable sword 则可用 sharenruma / 太极招式。',
-            kind: 'meta',
-          },
+          }
         ])
       } catch (e) {
         if (cancelled) return
@@ -498,247 +480,28 @@ export function GameShell() {
     [appendLog, executeAttack, roomEntities],
   )
 
-  const runCommand = useCallback(
-    (raw: string) => {
-      const trimmed = raw.trim()
-      if (!trimmed) return
-      appendLog(`> ${trimmed}`, 'command')
-      const lower = trimmed.toLowerCase()
-      if (lower === 'hp') {
-        for (const line of formatHpLines(playerRef.current)) {
-          appendLog(line)
-        }
-        return
-      }
-
-      const words = trimmed.split(/\s+/).filter(Boolean)
-      const w0 = words[0]?.toLowerCase() ?? ''
-      const scoreVerbs = new Set(['score', 'sc'])
-      if (scoreVerbs.has(w0)) {
-        if (words.length > 1) {
-          appendLog('你只可以察看自己的状态。')
-          return
-        }
-        for (const line of formatScoreLines({
-          player: playerRef.current,
-          skillBook,
-          catalog: skillsCatalog,
-          weaponState,
-        })) {
-          appendLog(line)
-        }
-        return
-      }
-      const enableVerbs = new Set(['enable', 'enb'])
-      if (enableVerbs.has(w0)) {
-        const rest = words.slice(1)
-        if (!skillsCatalog) {
-          appendLog('（武功数据未就绪。）')
-          return
-        }
-        if (rest.length === 0) {
-          for (const line of formatEnableList(skillsCatalog, skillBook)) {
-            appendLog(line)
-          }
-          return
-        }
-        if (rest.length === 1 && rest[0] === '?') {
-          for (const line of formatEnableHelp(skillsCatalog, skillBook)) {
-            appendLog(line)
-          }
-          return
-        }
-        if (rest.length === 1) {
-          for (const line of formatEnableChannelQuery(
-            skillsCatalog,
-            skillBook,
-            rest[0],
-          )) {
-            appendLog(line)
-          }
-          return
-        }
-        const channel = rest[0].toLowerCase()
-        const mapTo = rest.slice(1).join(' ').trim()
-        const r = tryEnable(skillsCatalog, skillBook, channel, mapTo)
-        if (r.ok) {
-          setSkillBook(r.book)
-        }
-        appendLog(r.message)
-        return
-      }
-
-      /** 与原版 cmds/usr/inventory.c 注：可用「i」代替 inventory */
-      const invVerbs = new Set(['inventory', 'inv', 'i'])
-      if (invVerbs.has(w0)) {
-        for (const line of formatInventoryLines(weaponState)) {
-          appendLog(line, 'meta')
-        }
-        return
-      }
-
-      const wieldVerbs = new Set(['wield', 'wi'])
-      if (wieldVerbs.has(w0)) {
-        const rest = words.slice(1).join(' ').trim()
-        const r = tryWield(weaponState, rest)
-        if (r.ok) setWeaponState(r.state)
-        appendLog(r.message, 'meta')
-        return
-      }
-
-      const unwieldVerbs = new Set(['unwield', 'uw'])
-      if (unwieldVerbs.has(w0)) {
-        const rest = words.slice(1).join(' ').trim()
-        const r = tryUnwield(weaponState, rest)
-        if (r.ok) setWeaponState(r.state)
-        appendLog(r.message, 'meta')
-        return
-      }
-
-      const targetArg = words.slice(1).join(' ').trim()
-
-      const haltVerbs = new Set(['halt', 'stop', '逃', '结束'])
-      if (haltVerbs.has(w0)) {
-        if (combat.status === 'fighting') {
-          attackStopReasonRef.current = 'halt'
-          attackAbortRef.current?.abort()
-          combatRef.current = { status: 'idle' }
-          for (const line of haltDummyCombat()) {
-            appendLog(line)
-          }
-          setCombat({ status: 'idle' })
-        } else {
-          appendLog('你现在不在战斗中。')
-        }
-        return
-      }
-
-      const lookVerbs = new Set(['look', 'l', '察看', 'examine', 'x'])
-      const attackVerbs = new Set([
-        'hit',
-        'da',
-        '打',
-        'kill',
-        'fight',
-        '杀',
-        '比武',
-      ])
-
-      if (lookVerbs.has(w0)) {
-        if (!targetArg) {
-          if (!currentRoom) {
-            appendLog('（房间数据无效。）')
-            return
-          }
-          for (const line of formatEnvironmentLook({
-            room: currentRoom,
-            roomId,
-            entities: roomEntities,
-            hasRoomTarget,
-            resolveShort,
-          })) {
-            appendLog(line)
-          }
-          return
-        }
-        const entity = findEntityByToken(roomEntities, targetArg)
-        if (!entity) {
-          appendLog('这里没有这个东西。')
-          return
-        }
-        for (const line of entityActionLines(entity, 'look')) {
-          appendLog(line)
-        }
-        return
-      }
-
-      const performVerbs = new Set(['perform', 'pf'])
-      if (performVerbs.has(w0)) {
-        if (!targetArg) {
-          appendLog(
-            '用法：perform <招式id>，例如 perform chuozijue、perform sharenruma 或 perform taiji-sword.shouzijue。',
-          )
-          return
-        }
-        const firstToken = targetArg.split(/\s+/)[0] ?? ''
-        const resolved = resolvePerform(skillsCatalog, skillBook, firstToken)
-        if (!resolved) {
-          appendLog('你不会这项特殊招式，或招式名称不对。')
-          return
-        }
-        const enableBlock = getPerformEnableBlockMessage(
-          skillsCatalog,
-          skillBook,
-          resolved.skillId,
-        )
-        if (enableBlock) {
-          appendLog(enableBlock)
-          return
-        }
-        const lv = skillBook.levels[resolved.skillId] ?? 0
-        const need = resolved.entry.minSkillLevel
-        if (need != null && lv < need) {
-          appendLog(
-            `你的武功等级不足（${resolved.skillId} 需至少 ${need} 级，当前 ${lv}）。`,
-          )
-          return
-        }
-        if (combatRef.current.status === 'fighting') {
-          if (isPlayerCombatBusy(combatRef.current)) {
-            appendLog('你正忙着调匀气息，无暇施展特技。')
-            return
-          }
-          void executePerformCombat(resolved)
-          return
-        }
-        const label = resolved.entry.name ?? resolved.entry.id
-        appendLog(
-          `你凝神运力，施展「${label}」……（当前未在战斗中，仅作演示。）`,
-        )
-        return
-      }
-
-      if (attackVerbs.has(w0)) {
-        const token =
-          targetArg ||
-          (combat.status === 'fighting' ? combat.opponentId : '')
-        if (!token) {
-          appendLog('你想攻击什么？')
-          return
-        }
-        if (combatBusyRef.current) {
-          appendLog('（请稍候，战斗进行中…）')
-          return
-        }
-        if (
-          combatRef.current.status === 'fighting' &&
-          isPlayerCombatBusy(combatRef.current)
-        ) {
-          appendLog('你正忙着调匀气息，无法抢攻。')
-          return
-        }
-        void executeAttack(token)
-        return
-      }
-
-      appendLog('（此 POC 尚未实现该指令。）')
-    },
-    [
-      appendLog,
-      combat,
-      currentRoom,
-      executeAttack,
-      executePerformCombat,
-      hasRoomTarget,
-      resolveShort,
-      roomEntities,
-      roomId,
-      setSkillBook,
-      skillBook,
-      skillsCatalog,
-      weaponState,
-    ],
-  )
+  const runCommand = useCommands({
+    appendLog,
+    playerRef,
+    combat,
+    combatRef,
+    combatBusyRef,
+    attackAbortRef,
+    attackStopReasonRef,
+    currentRoom,
+    roomId,
+    roomEntities,
+    hasRoomTarget,
+    resolveShort,
+    skillBook,
+    setSkillBook,
+    skillsCatalog,
+    weaponState,
+    setWeaponState,
+    setCombat,
+    executeAttack,
+    executePerformCombat,
+  })
 
   if (load.status === 'loading') {
     return (
@@ -773,7 +536,7 @@ export function GameShell() {
   }
 
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-[92rem] flex-1 flex-col gap-3 overflow-hidden px-4 py-4">
+    <div className="mx-auto flex min-h-0 w-full max-w-[110rem] flex-1 flex-col gap-3 overflow-hidden px-4 py-4">
       <header className="shrink-0 border-b border-zinc-800 pb-3">
         <h1 className="text-lg font-semibold tracking-tight text-amber-100">
           风云 · 本地 POC
@@ -785,46 +548,35 @@ export function GameShell() {
       </header>
 
       <div
-        className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.55fr)] lg:grid-rows-1"
+        className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,0.82fr)_minmax(0,1.05fr)] lg:grid-rows-1"
       >
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-          <RoomView
-            room={currentRoom}
-            roomId={roomId}
-            hasRoomTarget={hasRoomTarget}
-            resolveShort={resolveShort}
-            onExit={onExit}
-            entities={roomEntities}
-            onEntityInteract={onEntityInteract}
-            interactionDisabled={combatBusy}
-            fightingOpponent={
-              combat.status === 'fighting'
-                ? {
-                    name:
-                      combat.opponentName ??
-                      (combat.opponentId === DUMMY_ID
-                        ? DUMMY_NAME
-                        : combat.opponentId),
-                    hp: combat.opponentHp,
-                    maxHp: combat.opponentMaxHp,
-                  }
-                : null
-            }
-          />
-        </section>
-
-        <section className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
-          <div className="shrink-0">
-            <PlayerStatsPanel
-              stats={player}
-              weaponSummary={formatWieldedSummary(weaponState)}
-            />
-          </div>
+        <section className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+          <h2 className="shrink-0 text-xs font-medium uppercase tracking-wider text-zinc-500">
+            所在位置
+          </h2>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <PlayerSkillsPanel
-              book={skillBook}
-              catalog={skillsCatalog}
-              onAdvanceSkillClick={handleAdvanceSkillClick}
+            <RoomView
+              room={currentRoom}
+              roomId={roomId}
+              hasRoomTarget={hasRoomTarget}
+              resolveShort={resolveShort}
+              onExit={onExit}
+              entities={roomEntities}
+              onEntityInteract={onEntityInteract}
+              interactionDisabled={combatBusy}
+              fightingOpponent={
+                combat.status === 'fighting'
+                  ? {
+                      name:
+                        combat.opponentName ??
+                        (combat.opponentId === DUMMY_ID
+                          ? DUMMY_NAME
+                          : combat.opponentId),
+                      hp: combat.opponentHp,
+                      maxHp: combat.opponentMaxHp,
+                    }
+                  : null
+              }
             />
           </div>
         </section>
@@ -835,6 +587,41 @@ export function GameShell() {
           </h2>
           <OutputLog lines={log} />
           <CommandInput onSubmit={runCommand} />
+        </section>
+
+        <section className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+          <h2 className="shrink-0 text-xs font-medium uppercase tracking-wider text-zinc-500">
+            人物状态
+          </h2>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <PlayerStatsPanel
+              stats={player}
+              weaponSummary={formatWieldedSummary(weaponState)}
+              forceSummary={
+                skillsCatalog
+                  ? formatEnabledForceSummary(skillBook, skillsCatalog)
+                  : undefined
+              }
+              stepSummary={
+                skillsCatalog
+                  ? formatEnabledStepSummary(skillBook, skillsCatalog)
+                  : undefined
+              }
+            />
+          </div>
+        </section>
+
+        <section className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+          <h2 className="shrink-0 text-xs font-medium uppercase tracking-wider text-zinc-500">
+            武功 · 特技
+          </h2>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <PlayerSkillsPanel
+              book={skillBook}
+              catalog={skillsCatalog}
+              onAdvanceSkillClick={handleAdvanceSkillClick}
+            />
+          </div>
         </section>
       </div>
     </div>

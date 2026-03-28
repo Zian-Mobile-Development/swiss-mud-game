@@ -11,6 +11,13 @@ const SKILL_NAME_FALLBACK: Record<string, string> = {
   'taiji-sword': '太极剑法',
   'sharen-sword': '杀人剑法',
   'dagou-stick': '打狗棒法',
+  jingxing: '静行心法',
+  'hanmei-force': '寒梅心法',
+  'qingfeng-sword': '清风十三式',
+  'huanhua-sword': '秋水剑法',
+  'jinhong-steps': '金虹步法',
+  'anxiang-steps': '暗香浮影',
+  'lefthand-sword': '左手剑',
 }
 
 function readNameFromEntry(entry: unknown): string | null {

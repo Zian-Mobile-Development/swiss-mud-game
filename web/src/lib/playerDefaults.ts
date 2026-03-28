@@ -36,7 +36,12 @@ export const INITIAL_PLAYER_STATS: PlayerMudStats = {
 
 /**
  * 基本内功/轻功/招架/拳脚/基本剑法/基本杖法 + 太极剑法 + 杀人剑法 + 打狗棒法；
- * `enableMap.sword` / `enableMap.staff` 决定普通攻击时的武功。
+ * 高级内功：`jingxing.c`（静行心法）、`hanmei-force.c`（寒梅心法）等 `usage/force`。
+ * `enableMap.sword` / `staff` 决定普攻武功；`enableMap.force` 决定运转的内功心法（与 `query_skill_mapped("force")` 一致）。
+ * 华山演示：清风十三式 + 寒梅心法 触发 `qingfeng-sword.c` 式内劲追击（见 `web/src/lib/qingfengHanmei.ts`）。
+ * 秋水剑法 `huanhua-sword.c` 本身无 hit_ob；特技见 `quanli/huanhua-sword/jingtianyijian.c`。
+ * 轻功：`jinhong-steps.c`（金虹步法 / assassin）、`anxiang-steps.c`（暗香浮影 / huashan）；enable 任一道会同步 dodge+move。
+ * 左手剑 `lefthand-sword.c`（assassin）；特技 `duxin.c` 右手诀；可与 `enable sword lefthand-sword` 切换。
  */
 export const INITIAL_SKILL_BOOK: PlayerSkillBook = {
   levels: {
@@ -50,6 +55,15 @@ export const INITIAL_SKILL_BOOK: PlayerSkillBook = {
     'taiji-sword': 300,
     'sharen-sword': 120,
     'dagou-stick': 200,
+    /** 静行心法（assassin）、寒梅心法（huashan），见 map/skills.json / 原版 .c */
+    jingxing: 150,
+    'hanmei-force': 120,
+    /** 华山：清风十三式（与 hanmei-force hit_ob 联动）；浣花系秋水剑法（无寒梅 hit_ob） */
+    'qingfeng-sword': 140,
+    /** 金虹步法（苍龙乍现）；暗香浮影（夜雪初积） */
+    'jinhong-steps': 160,
+    'anxiang-steps': 100,
+    'lefthand-sword': 150,
   },
   /** 与 skills.c 中 lrn 一致；示例值满足部分「可升级」紫色条件 */
   learned: {
@@ -63,8 +77,21 @@ export const INITIAL_SKILL_BOOK: PlayerSkillBook = {
     'taiji-sword': 15000,
     'sharen-sword': 15000,
     'dagou-stick': 15000,
+    jingxing: 15000,
+    'hanmei-force': 15000,
+    'qingfeng-sword': 15000,
+    'huanhua-sword': 15000,
+    'jinhong-steps': 15000,
+    'anxiang-steps': 15000,
+    'lefthand-sword': 15000,
   },
   enableMap: {
     staff: 'dagou-stick',
+    /** 与清风剑法演示寒梅内劲；可改 `enable force jingxing` */
+    force: 'hanmei-force',
+    sword: 'qingfeng-sword',
+    /** 轻功：与 move 同步，见 enableSkill tryEnable */
+    dodge: 'jinhong-steps',
+    move: 'jinhong-steps',
   },
 }

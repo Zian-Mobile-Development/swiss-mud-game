@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { renderAnsiToReact } from '@/lib/ansiRender'
+import { ESC } from '@/lib/mudAnsi'
 import type { LogKind, LogLine } from '@/types/logLine'
-
-const ESC = '\u001b'
 
 function logLineContent(text: string) {
   return text.includes(ESC) ? renderAnsiToReact(text) : text
@@ -23,7 +22,11 @@ const kindClass: Record<LogKind, string> = {
 }
 
 function lineParagraphClass(kind: LogKind, text: string): string {
-  if (kind === 'perform' && text.includes(ESC)) {
+  /** 含 ANSI 的战报行：父级勿用强染色，否则盖住子 span 的 HIY/HIG */
+  if (
+    (kind === 'perform' || kind === 'default' || kind === 'status') &&
+    text.includes(ESC)
+  ) {
     return 'text-zinc-300/95'
   }
   return kindClass[kind]

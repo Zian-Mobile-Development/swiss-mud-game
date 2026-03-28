@@ -4,6 +4,10 @@ type Props = {
   stats: PlayerMudStats
   /** wield / unwield 摘要，如「手持长剑」或「徒手」 */
   weaponSummary?: string
+  /** enable force 对应的高级内功，如「内功：静行心法」 */
+  forceSummary?: string
+  /** 闪躲术 / 轻功 enable 的步法摘要 */
+  stepSummary?: string
 }
 
 /**
@@ -40,7 +44,12 @@ function vitalBar(
   )
 }
 
-export function PlayerStatsPanel({ stats, weaponSummary }: Props) {
+export function PlayerStatsPanel({
+  stats,
+  weaponSummary,
+  forceSummary,
+  stepSummary,
+}: Props) {
   const pot = stats.potential - stats.learned_points
   const foodPct =
     stats.max_food > 0
@@ -62,6 +71,16 @@ export function PlayerStatsPanel({ stats, weaponSummary }: Props) {
       {weaponSummary ? (
         <p className="text-[11px] font-mono text-amber-200/85">
           兵器：{weaponSummary}
+        </p>
+      ) : null}
+      {forceSummary ? (
+        <p className="text-[11px] font-mono text-cyan-200/85">
+          {forceSummary}
+        </p>
+      ) : null}
+      {stepSummary ? (
+        <p className="text-[11px] font-mono text-emerald-200/85">
+          {stepSummary}
         </p>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2">

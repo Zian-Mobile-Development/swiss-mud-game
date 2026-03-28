@@ -1,8 +1,7 @@
-import { HIG, NOR } from '@/lib/mudAnsi'
+import { ESC, HIG, NOR } from '@/lib/mudAnsi'
+import { randInt } from '@/lib/rand'
 import { getSkillDisplayName } from '@/lib/skillCatalog'
 import type { SkillsPayload } from '@/types/mud'
-
-const ESC = '\u001b'
 
 /** skills.json 中 action 数组的一项（与 extract-skills 一致） */
 export type SkillActionRow = {
@@ -15,10 +14,6 @@ export type SkillActionRow = {
 }
 
 const LIMBS = ['左肩', '右臂', '胸口', '腰际', '面门', '咽喉', '左腿']
-
-function randInt(lo: number, hi: number): number {
-  return Math.floor(Math.random() * (hi - lo + 1)) + lo
-}
 
 export function pickLimb(): string {
   return LIMBS[randInt(0, LIMBS.length - 1)] ?? '胸口'
@@ -52,6 +47,53 @@ export function getSkillActionRows(
     })
   }
   return rows.length ? rows : null
+}
+
+/**
+ * 无 action 表时（如 `sword.c` 仅 setup、skills.json `action: null`）的默认伤害类型。
+ * 优先 `attributes.type`（太极剑法等为 sword），否则按基础通道 id（sword/staff/unarmed）。
+ */
+export function inferDefaultDamageTypeForSkill(
+  catalog: SkillsPayload | null,
+  skillId: string,
+): string {
+  const raw = catalog?.skills?.[skillId]
+  const attr =
+    raw && typeof raw === 'object' && 'attributes' in raw
+      ? (raw as { attributes?: { type?: unknown } }).attributes
+      : undefined
+  const attrType = typeof attr?.type === 'string' ? attr.type : undefined
+
+  const byWeaponType: Record<string, string> = {
+    sword: '刺伤',
+    blade: '割伤',
+    staff: '砸伤',
+    hammer: '砸伤',
+    whip: '瘀伤',
+    throwing: '刺伤',
+    dagger: '刺伤',
+    spear: '刺伤',
+    fork: '刺伤',
+    axe: '劈伤',
+    club: '砸伤',
+  }
+
+  if (attrType && byWeaponType[attrType]) {
+    return byWeaponType[attrType]
+  }
+
+  const byBasicId: Record<string, string> = {
+    sword: '刺伤',
+    staff: '砸伤',
+    blade: '割伤',
+    hammer: '砸伤',
+    whip: '瘀伤',
+    throwing: '刺伤',
+    unarmed: '瘀伤',
+  }
+  if (byBasicId[skillId]) return byBasicId[skillId]
+
+  return '瘀伤'
 }
 
 /**
@@ -143,7 +185,7 @@ export type PlayerAttackHitResult = {
 
 /**
  * 单次普攻：优先走该武功的 action 表（与 COMBAT_D 随机招式一致）；
- * 无表时回退为拳脚式叙述 + 瘀伤（与 combatDummy 原逻辑一致）。
+ * 无表时回退为泛用叙述 + `inferDefaultDamageTypeForSkill`（基本剑法→刺伤等）。
  * perform 多段（如杀人如麻）可对同一 skillId 多次调用以复用行为。
  */
 export function resolvePlayerAttackHit(input: {
@@ -196,7 +238,7 @@ export function resolvePlayerAttackHit(input: {
   }
   return {
     dmg,
-    damageType: '瘀伤',
+    damageType: inferDefaultDamageTypeForSkill(catalog, skillId),
     narrative,
     limb,
     fromSkillActionTable: false,

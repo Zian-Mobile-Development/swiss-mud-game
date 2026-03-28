@@ -2,7 +2,7 @@
  * Mirrors original/include/ansi.h — LPC color macros as embedded ANSI strings.
  * Use with ansiRender for web; data may also store raw \u001b sequences per mud-ansi-colors rule.
  */
-const ESC = '\u001b'
+export const ESC = '\u001b'
 
 export const RED = ESC + '[31m'
 export const HIR = ESC + '[1;31m'

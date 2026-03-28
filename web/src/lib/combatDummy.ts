@@ -1,12 +1,10 @@
+import '@/lib/combat/registerPerformResolvers'
 import { dagouStickHitObExtraLines } from '@/lib/advance/dagouStickRuntime'
-import { resolveDagouPerform, DAGOU_STICK_SKILL_ID } from '@/lib/advance/dagouStick'
-import {
-  resolveTaijiPerform,
-  TAIJI_SWORD_SKILL_ID,
-  type TaijiPerformResolution,
-} from '@/lib/advance/taijiSword'
 import { tryAdvancePerformFullExchange } from '@/lib/advance/registry'
-import { performDamageMultiplier } from '@/lib/combatPerformEffects'
+import { tryPerformRound } from '@/lib/combat/performRoundRegistry'
+import type { PerformRoundResolution } from '@/lib/combat/performRoundTypes'
+import { performDamageMultiplier } from '@/lib/combatFormulas'
+import { tryQingfengHanmeiSecondaryDamage } from '@/lib/qingfengHanmei'
 import {
   pickLimb,
   resolvePlayerAttackHit,
@@ -37,6 +35,15 @@ import {
   isPlayerHpDefeated,
 } from '@/lib/playerKeeDamage'
 import { applyBusyVictimDamageBonus } from '@/lib/combatBusy'
+import { randInt } from '@/lib/rand'
+import {
+  computeOpponentCounterAp,
+  computePlayerParryPp,
+  formatParryLine,
+  opponentWeaponDisplayForParry,
+  pickParryMessageTemplate,
+  rollParryNegatesHit,
+} from '@/lib/parryDefense'
 import type { PlayerMudStats, PlayerSkillBook } from '@/types/player'
 
 export const DUMMY_ID = 'dummy'
@@ -62,8 +69,71 @@ function defeatOpponentLine(c: DummyFighting, name: string): string {
   return `${name}不支倒地，再难起身。`
 }
 
-function randInt(lo: number, hi: number): number {
-  return Math.floor(Math.random() * (hi - lo + 1)) + lo
+/**
+ * 对手反击：对齐 combatd `parry_attack`，成功则只出招架句、不伤血。
+ * 攻击方持械与否见 `pickParryMessageTemplate`（POC 反击暂一律按无兵）。
+ */
+function resolveOpponentCounterHitOrParry(input: {
+  catalog: SkillsPayload | null
+  skillBook: PlayerSkillBook
+  player: PlayerMudStats
+  oppName: string
+  dummyStyle: boolean
+  /** 受击方 busy 时 pp×2/5 */
+  victimBusy: boolean
+  counterDmg: number
+  counterLimb: string
+  /** 持械攻击 → parry_msg；否则 unarmed_parry_msg */
+  opponentAttackerHasWeapon: boolean
+}): { parried: boolean; lines: LogLine[]; dmg: number } {
+  const {
+    catalog,
+    skillBook,
+    player,
+    oppName,
+    dummyStyle,
+    victimBusy,
+    counterDmg,
+    counterLimb,
+    opponentAttackerHasWeapon,
+  } = input
+  const ap = computeOpponentCounterAp(player, dummyStyle)
+  const { parrySkillId, pp } = computePlayerParryPp({
+    player,
+    skillBook,
+    victimBusy,
+  })
+  const tpl = pickParryMessageTemplate(
+    catalog,
+    parrySkillId,
+    opponentAttackerHasWeapon,
+  )
+  if (tpl && rollParryNegatesHit(ap, pp)) {
+    const w = opponentWeaponDisplayForParry(dummyStyle)
+    return {
+      parried: true,
+      lines: [
+        L(formatParryLine(tpl, oppName, counterLimb, w), 'default'),
+      ],
+      dmg: 0,
+    }
+  }
+  return {
+    parried: false,
+    lines: [
+      L(rollOpponentCounterNarrative(counterLimb, oppName, dummyStyle)),
+      L(`你受到了 ${counterDmg} 点瘀伤。`),
+      L(
+        damageMsg(
+          counterDmg,
+          '瘀伤',
+          damageCtxOpponentAttacksPlayer(counterLimb, oppName, dummyStyle),
+        ),
+        'default',
+      ),
+    ],
+    dmg: counterDmg,
+  }
 }
 
 function pickAttackSkill(
@@ -171,39 +241,35 @@ export function resolveOneExchange(input: {
   let skipDummyCounter = false
   let chanzijueFailPenalty = false
   let grantOpponentBusy = 0
-  let advancePerformRound: TaijiPerformResolution | null = null
+  let scriptedPerform: PerformRoundResolution | null = null
 
   if (perform) {
     const skLv = skillBook.levels[perform.skillId] ?? 0
     const wDisp = resolveCombatWeaponDisplay(weaponState, perform.skillId)
-    if (perform.skillId === TAIJI_SWORD_SKILL_ID) {
-      advancePerformRound = resolveTaijiPerform({
-        entry: perform.entry,
-        skillLevel: skLv,
-        combatExp: player.combat_exp,
-        opponentName: oppName,
-        weaponDisplay: wDisp,
-      })
-    } else if (perform.skillId === DAGOU_STICK_SKILL_ID) {
-      advancePerformRound = resolveDagouPerform({
-        entry: perform.entry,
-        skillLevel: skLv,
-        combatExp: player.combat_exp,
-        opponentName: oppName,
-        weaponDisplay: wDisp,
-      })
-    }
+    scriptedPerform = tryPerformRound({
+      catalog,
+      skillBook,
+      player,
+      combat: nextCombat,
+      perform,
+      weaponState,
+      nowMs,
+      opponentName: oppName,
+      opponentBusyRoundsStart: oppBusyStart,
+      skillLevel: skLv,
+      weaponDisplay: wDisp,
+    })
 
-    if (advancePerformRound) {
-      for (const line of advancePerformRound.lines) {
+    if (scriptedPerform) {
+      for (const line of scriptedPerform.lines) {
         attackLines.push(line)
       }
-      dmg = advancePerformRound.dmgToDummy
-      damageType = advancePerformRound.damageType
-      skipDummyCounter = advancePerformRound.skipDummyCounter
-      chanzijueFailPenalty = advancePerformRound.chanzijueFailPenalty
-      if (advancePerformRound.grantOpponentBusyRounds) {
-        grantOpponentBusy += advancePerformRound.grantOpponentBusyRounds
+      dmg = scriptedPerform.dmgToDummy
+      damageType = scriptedPerform.damageType
+      skipDummyCounter = scriptedPerform.skipDummyCounter
+      chanzijueFailPenalty = scriptedPerform.chanzijueFailPenalty
+      if (scriptedPerform.grantOpponentBusyRounds) {
+        grantOpponentBusy += scriptedPerform.grantOpponentBusyRounds
       }
     } else {
       const label = perform.entry.name ?? perform.entry.id
@@ -248,11 +314,22 @@ export function resolveOneExchange(input: {
     if (dagouExtra.grantOpponentBusyFromChan) {
       grantOpponentBusy += 1
     }
+    const qfHm = tryQingfengHanmeiSecondaryDamage({
+      skillId: skill.id,
+      skillBook,
+      player,
+      opponentName: oppName,
+    })
+    if (qfHm) {
+      dmg += qfHm.dmg
+      /** default：与 HIG 叙述同级，避免 status 灰底衬黄字不明显 */
+      attackLines.push(L(qfHm.line, 'default'))
+    }
   }
 
   let grantPlayerBusy = 0
-  if (advancePerformRound) {
-    grantPlayerBusy += advancePerformRound.grantPlayerBusyRounds ?? 0
+  if (scriptedPerform) {
+    grantPlayerBusy += scriptedPerform.grantPlayerBusyRounds ?? 0
   } else if (perform) {
     grantPlayerBusy = 1
   }
@@ -282,7 +359,7 @@ export function resolveOneExchange(input: {
       'status',
     ),
   )
-  if (grantPlayerBusy > 0) {
+  if (grantPlayerBusy > 0 && !scriptedPerform?.suppressGenericPlayerBusyHint) {
     attackLines.push(
       L('（你招式未尽，气息未匀，下一式须臾方能递出。）', 'status'),
     )
@@ -310,11 +387,11 @@ export function resolveOneExchange(input: {
   let hitsLeft = nextCombat.dummyCounterHitsLeft ?? 0
 
   if (
-    advancePerformRound?.counterHitsLeft != null &&
-    advancePerformRound.counterMul != null
+    scriptedPerform?.counterHitsLeft != null &&
+    scriptedPerform.counterMul != null
   ) {
-    mul = advancePerformRound.counterMul
-    hitsLeft = advancePerformRound.counterHitsLeft
+    mul = scriptedPerform.counterMul
+    hitsLeft = scriptedPerform.counterHitsLeft
   }
 
   let skipCounter = skipDummyCounter
@@ -367,20 +444,21 @@ export function resolveOneExchange(input: {
   }
 
   const counterLimb = pickLimb()
-  counterLines.push(L(rollOpponentCounterNarrative(counterLimb, oppName, dummyStyle)))
-  counterLines.push(L(`你受到了 ${counterDmg} 点瘀伤。`))
-  counterLines.push(
-    L(
-      damageMsg(
-        counterDmg,
-        '瘀伤',
-        damageCtxOpponentAttacksPlayer(counterLimb, oppName, dummyStyle),
-      ),
-      'default',
-    ),
-  )
-
-  nextPlayer = applyKeeDamage(nextPlayer, counterDmg, '瘀伤')
+  const counterHit = resolveOpponentCounterHitOrParry({
+    catalog,
+    skillBook,
+    player,
+    oppName,
+    dummyStyle,
+    victimBusy: false,
+    counterDmg,
+    counterLimb,
+    opponentAttackerHasWeapon: false,
+  })
+  for (const line of counterHit.lines) counterLines.push(line)
+  if (counterHit.dmg > 0) {
+    nextPlayer = applyKeeDamage(nextPlayer, counterHit.dmg, '瘀伤')
+  }
 
   counterLines.push(
     L(reportStatusLine('你', snapshotFromPlayer(nextPlayer)), 'status'),
@@ -497,20 +575,21 @@ function resolveExchangePlayerBusy(input: {
   }
 
   const counterLimb = pickLimb()
-  counterLines.push(L(rollOpponentCounterNarrative(counterLimb, oppName, dummyStyle)))
-  counterLines.push(L(`你受到了 ${counterDmg} 点瘀伤。`))
-  counterLines.push(
-    L(
-      damageMsg(
-        counterDmg,
-        '瘀伤',
-        damageCtxOpponentAttacksPlayer(counterLimb, oppName, dummyStyle),
-      ),
-      'default',
-    ),
-  )
-
-  nextPlayer = applyKeeDamage(nextPlayer, counterDmg, '瘀伤')
+  const counterHitBusy = resolveOpponentCounterHitOrParry({
+    catalog: input.catalog,
+    skillBook: input.skillBook,
+    player,
+    oppName,
+    dummyStyle,
+    victimBusy: true,
+    counterDmg,
+    counterLimb,
+    opponentAttackerHasWeapon: false,
+  })
+  for (const line of counterHitBusy.lines) counterLines.push(line)
+  if (counterHitBusy.dmg > 0) {
+    nextPlayer = applyKeeDamage(nextPlayer, counterHitBusy.dmg, '瘀伤')
+  }
   counterLines.push(
     L(reportStatusLine('你', snapshotFromPlayer(nextPlayer)), 'status'),
   )

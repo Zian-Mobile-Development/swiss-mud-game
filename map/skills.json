@@ -5915,7 +5915,14 @@
           "damage_type": "割伤"
         }
       ],
-      "perform": null
+      "perform": [
+        {
+          "id": "jingtianyijian",
+          "file": "daemon/class/quanli/huanhua-sword/jingtianyijian.c",
+          "name": "惊天一剑",
+          "minSkillLevel": 100
+        }
+      ]
     },
     "hunting-fork": {
       "id": "hunting-fork",
@@ -6544,13 +6551,13 @@
         {
           "id": "concentrate",
           "file": "daemon/class/assassin/jingxing/concentrate.c",
-          "name": null,
-          "minSkillLevel": null
+          "name": "聚神诀",
+          "minSkillLevel": 150
         },
         {
           "id": "heal",
           "file": "daemon/class/assassin/jingxing/heal.c",
-          "name": null,
+          "name": "运功疗伤",
           "minSkillLevel": null
         }
       ]
@@ -6586,7 +6593,7 @@
           "id": "canglongzhaxian",
           "file": "daemon/class/assassin/jinhong-steps/canglongzhaxian.c",
           "name": "苍龙乍现",
-          "minSkillLevel": null
+          "minSkillLevel": 80
         }
       ]
     },
@@ -6878,6 +6885,7 @@
           "action": "$n眼前一花，$N手中的$w已经迅捷无比的刺向$n的$l",
           "dodge": 40,
           "force": 100,
+          "damage": 55,
           "damage_type": "刺伤"
         },
         {

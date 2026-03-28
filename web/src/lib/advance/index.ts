@@ -5,8 +5,9 @@
  * `registerAdvancePerformFullExchange('skill-id', 'perform-id', handler)`，
  * 或把注册写在 `registerAdvancePerformFullExchange` 旁的模块末尾。
  *
- * 仅影响单回合出手、仍走 combatDummy 反击管线的（如太极）：在对应 skill 模块导出
- * `resolveXxxPerform`，由 `combatDummy` 按 `skillId` 分派。
+ * 单回合特技（仍走 combatDummy 反击管线）：在 `combat/registerPerformResolvers.ts` 注册
+ * `registerSkillPerformResolver`（整门武功一个 resolver，如太极/打狗）或
+ * `registerPerformForSkill`（`skillId::performId` 精确匹配，如暗香/金虹）。
  */
 export type {
   AdvancePerformContext,
