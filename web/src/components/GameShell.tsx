@@ -23,7 +23,7 @@ import {
 } from '@/lib/combatBusy'
 import { sleepAbortable } from '@/lib/delay'
 import { entityActionLines, findEntityByToken } from '@/lib/entityInteractions'
-import { formatEnabledForceSummary, formatEnabledStepSummary } from '@/lib/enableSummary'
+import { formatEnabledForceSummary, formatEnabledIronClothSummary, formatEnabledStepSummary } from '@/lib/enableSummary'
 import { loadGameData } from '@/lib/loadGameData'
 import { npcMaxKeeOrUndefined } from '@/lib/npcBlueprint'
 import { buildRoomEntities } from '@/lib/roomEntities'
@@ -498,6 +498,7 @@ export function GameShell() {
     skillsCatalog,
     weaponState,
     setWeaponState,
+    setPlayer,
     setCombat,
     executeAttack,
     executePerformCombat,
@@ -605,6 +606,11 @@ export function GameShell() {
               stepSummary={
                 skillsCatalog
                   ? formatEnabledStepSummary(skillBook, skillsCatalog)
+                  : undefined
+              }
+              ironClothSummary={
+                skillsCatalog
+                  ? formatEnabledIronClothSummary(skillBook, skillsCatalog)
                   : undefined
               }
             />

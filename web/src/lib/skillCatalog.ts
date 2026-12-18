@@ -18,6 +18,8 @@ const SKILL_NAME_FALLBACK: Record<string, string> = {
   'jinhong-steps': '金虹步法',
   'anxiang-steps': '暗香浮影',
   'lefthand-sword': '左手剑',
+  'iron-cloth': '铁布衫',
+  'spring-water': '春水罗衫',
 }
 
 function readNameFromEntry(entry: unknown): string | null {

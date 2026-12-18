@@ -64,6 +64,8 @@ export const INITIAL_SKILL_BOOK: PlayerSkillBook = {
     'jinhong-steps': 160,
     'anxiang-steps': 100,
     'lefthand-sword': 150,
+    'iron-cloth': 80,
+    'spring-water': 120,
   },
   /** 与 skills.c 中 lrn 一致；示例值满足部分「可升级」紫色条件 */
   learned: {
@@ -84,6 +86,8 @@ export const INITIAL_SKILL_BOOK: PlayerSkillBook = {
     'jinhong-steps': 15000,
     'anxiang-steps': 15000,
     'lefthand-sword': 15000,
+    'iron-cloth': 7000,
+    'spring-water': 15000,
   },
   enableMap: {
     staff: 'dagou-stick',
@@ -93,5 +97,6 @@ export const INITIAL_SKILL_BOOK: PlayerSkillBook = {
     /** 轻功：与 move 同步，见 enableSkill tryEnable */
     dodge: 'jinhong-steps',
     move: 'jinhong-steps',
+    'iron-cloth': 'spring-water',
   },
 }

@@ -40,6 +40,15 @@ export type PlayerMudStats = {
   level: number
   levelSubTenth: number
   levelSubOne: number
+  /**
+   * 冰纨天障 buff：对应 query_temp("apply/iron-cloth")，叠加到铁布衫吸收公式。
+   * 值 = spring-water_level / 2，持续 600s（POC 不计时，手动清除或覆盖）。
+   */
+  applyIronCloth?: number
+  /**
+   * 映月流辉残影：对应 query_temp("pfm/hs_yingyueliuhui")，受击时 50% 概率消耗一层免伤。
+   */
+  mirrorImageCharges?: number
 }
 
 /**

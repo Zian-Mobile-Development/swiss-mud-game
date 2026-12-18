@@ -16,6 +16,16 @@ export function formatEnabledForceSummary(
   return `内功：${getSkillDisplayName(catalog, id)}`
 }
 
+/** 铁布衫通道上 enable 的硬功 */
+export function formatEnabledIronClothSummary(
+  book: PlayerSkillBook,
+  catalog: SkillsPayload | null,
+): string {
+  const id = book.enableMap['iron-cloth']
+  if (!id) return '硬功：未指定（enable iron-cloth <硬功>）'
+  return `硬功：${getSkillDisplayName(catalog, id)}`
+}
+
 /** 闪躲术 / 轻功 通道上 enable 的步法（usage/dodge + usage/move 同步） */
 export function formatEnabledStepSummary(
   book: PlayerSkillBook,

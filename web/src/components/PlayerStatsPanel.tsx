@@ -8,6 +8,8 @@ type Props = {
   forceSummary?: string
   /** 闪躲术 / 轻功 enable 的步法摘要 */
   stepSummary?: string
+  /** 铁布衫通道 enable 的硬功摘要 */
+  ironClothSummary?: string
 }
 
 /**
@@ -49,6 +51,7 @@ export function PlayerStatsPanel({
   weaponSummary,
   forceSummary,
   stepSummary,
+  ironClothSummary,
 }: Props) {
   const pot = stats.potential - stats.learned_points
   const foodPct =
@@ -81,6 +84,11 @@ export function PlayerStatsPanel({
       {stepSummary ? (
         <p className="text-[11px] font-mono text-emerald-200/85">
           {stepSummary}
+        </p>
+      ) : null}
+      {ironClothSummary ? (
+        <p className="text-[11px] font-mono text-rose-200/85">
+          {ironClothSummary}
         </p>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2">

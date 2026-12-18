@@ -44,6 +44,7 @@ import {
   pickParryMessageTemplate,
   rollParryNegatesHit,
 } from '@/lib/parryDefense'
+import { applyIronClothDefense } from '@/lib/ironClothAbsorb'
 import type { PlayerMudStats, PlayerSkillBook } from '@/types/player'
 
 export const DUMMY_ID = 'dummy'
@@ -85,7 +86,14 @@ function resolveOpponentCounterHitOrParry(input: {
   counterLimb: string
   /** 持械攻击 → parry_msg；否则 unarmed_parry_msg */
   opponentAttackerHasWeapon: boolean
-}): { parried: boolean; lines: LogLine[]; dmg: number } {
+}): {
+  parried: boolean
+  lines: LogLine[]
+  dmg: number
+  bounceDmg: number
+  /** 映月流辉消耗一层后的残影数（undefined = 未触发） */
+  mirrorImageChargesAfter?: number
+} {
   const {
     catalog,
     skillBook,
@@ -116,24 +124,62 @@ function resolveOpponentCounterHitOrParry(input: {
         L(formatParryLine(tpl, oppName, counterLimb, w), 'default'),
       ],
       dmg: 0,
+      bounceDmg: 0,
     }
   }
-  return {
-    parried: false,
-    lines: [
+
+  const mirrorCharges = player.mirrorImageCharges ?? 0
+  if (mirrorCharges > 0 && randInt(0, 1) === 0) {
+    const remaining = mirrorCharges - 1
+    const lines: LogLine[] = [
       L(rollOpponentCounterNarrative(counterLimb, oppName, dummyStyle)),
-      L(`你受到了 ${counterDmg} 点瘀伤。`),
+      L(`你的残影闪烁，化解了${oppName}的攻击！（残影剩余 ${remaining} 层）`, 'perform'),
+    ]
+    return {
+      parried: false,
+      lines,
+      dmg: 0,
+      bounceDmg: 0,
+      mirrorImageChargesAfter: remaining,
+    }
+  }
+
+  const ic = applyIronClothDefense({
+    catalog,
+    skillBook,
+    incomingDamage: counterDmg,
+    oppName,
+    applyIronCloth: player.applyIronCloth,
+  })
+  const actualDmg = ic.finalDmg
+  const lines: LogLine[] = [
+    L(rollOpponentCounterNarrative(counterLimb, oppName, dummyStyle)),
+  ]
+  if (ic.absorbLine) {
+    lines.push(L(ic.absorbLine, 'default'))
+  }
+  if (ic.absorbed > 0 && actualDmg > 0) {
+    lines.push(L(`铁布衫吸收了 ${ic.absorbed} 点伤害。`))
+  } else if (ic.absorbed > 0 && actualDmg <= 0) {
+    lines.push(L(`铁布衫完全化解了攻击！`))
+  }
+  if (actualDmg > 0) {
+    lines.push(L(`你受到了 ${actualDmg} 点瘀伤。`))
+    lines.push(
       L(
         damageMsg(
-          counterDmg,
+          actualDmg,
           '瘀伤',
           damageCtxOpponentAttacksPlayer(counterLimb, oppName, dummyStyle),
         ),
         'default',
       ),
-    ],
-    dmg: counterDmg,
+    )
   }
+  if (ic.bounceDmg > 0) {
+    lines.push(L(`${oppName}被铁布衫反震，受到 ${ic.bounceDmg} 点反弹伤害！`))
+  }
+  return { parried: false, lines, dmg: actualDmg, bounceDmg: ic.bounceDmg }
 }
 
 function pickAttackSkill(
@@ -456,8 +502,15 @@ export function resolveOneExchange(input: {
     opponentAttackerHasWeapon: false,
   })
   for (const line of counterHit.lines) counterLines.push(line)
+  if (counterHit.mirrorImageChargesAfter != null) {
+    nextPlayer = { ...nextPlayer, mirrorImageCharges: counterHit.mirrorImageChargesAfter || undefined }
+  }
   if (counterHit.dmg > 0) {
     nextPlayer = applyKeeDamage(nextPlayer, counterHit.dmg, '瘀伤')
+  }
+  let dummyHpAfterBounce = dummyHpAfterPlayer
+  if (counterHit.bounceDmg > 0) {
+    dummyHpAfterBounce = Math.max(0, dummyHpAfterBounce - counterHit.bounceDmg)
   }
 
   counterLines.push(
@@ -481,11 +534,21 @@ export function resolveOneExchange(input: {
     }
   }
 
+  if (dummyHpAfterBounce <= 0) {
+    counterLines.push(L(defeatOpponentLine(nextCombat, oppName)))
+    return {
+      player: nextPlayer,
+      combat: { status: 'idle' },
+      attackLines,
+      counterLines,
+    }
+  }
+
   return {
     player: nextPlayer,
     combat: buildFightingState(
       nextCombat,
-      dummyHpAfterPlayer,
+      dummyHpAfterBounce,
       mul,
       hitsLeft,
       nextPlayerBusy,
@@ -587,8 +650,15 @@ function resolveExchangePlayerBusy(input: {
     opponentAttackerHasWeapon: false,
   })
   for (const line of counterHitBusy.lines) counterLines.push(line)
+  if (counterHitBusy.mirrorImageChargesAfter != null) {
+    nextPlayer = { ...nextPlayer, mirrorImageCharges: counterHitBusy.mirrorImageChargesAfter || undefined }
+  }
   if (counterHitBusy.dmg > 0) {
     nextPlayer = applyKeeDamage(nextPlayer, counterHitBusy.dmg, '瘀伤')
+  }
+  let oppHpAfterBounce = combat.opponentHp
+  if (counterHitBusy.bounceDmg > 0) {
+    oppHpAfterBounce = Math.max(0, oppHpAfterBounce - counterHitBusy.bounceDmg)
   }
   counterLines.push(
     L(reportStatusLine('你', snapshotFromPlayer(nextPlayer)), 'status'),
@@ -615,7 +685,7 @@ function resolveExchangePlayerBusy(input: {
     player: nextPlayer,
     combat: buildFightingState(
       combat,
-      combat.opponentHp,
+      oppHpAfterBounce,
       mul,
       hitsLeft,
       nextPb,

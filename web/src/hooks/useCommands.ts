@@ -11,6 +11,10 @@ import { formatScoreLines } from '@/lib/formatScore'
 import { formatEnvironmentLook } from '@/lib/roomLook'
 import { resolvePerform } from '@/lib/skillPerform'
 import {
+  executeIronClothPerform,
+  isIronClothBuffPerform,
+} from '@/lib/ironClothPerform'
+import {
   formatEnableChannelQuery,
   formatEnableHelp,
   formatEnableList,
@@ -49,6 +53,7 @@ export type CommandDeps = {
   skillsCatalog: SkillsPayload | null
   weaponState: PlayerWeaponState
   setWeaponState: React.Dispatch<React.SetStateAction<PlayerWeaponState>>
+  setPlayer: React.Dispatch<React.SetStateAction<PlayerMudStats>>
   setCombat: React.Dispatch<React.SetStateAction<CombatState>>
   executeAttack: (targetToken: string) => Promise<void>
   executePerformCombat: (resolved: {
@@ -76,6 +81,7 @@ export function useCommands(deps: CommandDeps) {
     skillsCatalog,
     weaponState,
     setWeaponState,
+    setPlayer,
     setCombat,
     executeAttack,
     executePerformCombat,
@@ -259,6 +265,36 @@ export function useCommands(deps: CommandDeps) {
           )
           return
         }
+
+        if (isIronClothBuffPerform(resolved.entry.id)) {
+          const result = executeIronClothPerform({
+            performId: resolved.entry.id,
+            player: playerRef.current,
+            skillBook,
+            combat: combatRef.current,
+          })
+          for (const line of result.lines) appendLog(line)
+          if (result.ok && result.nextPlayer) {
+            setPlayer(result.nextPlayer)
+            playerRef.current = result.nextPlayer
+            if (
+              result.grantPlayerBusyRounds &&
+              combatRef.current.status === 'fighting'
+            ) {
+              setCombat((prev) => {
+                if (prev.status !== 'fighting') return prev
+                return {
+                  ...prev,
+                  playerBusyRounds:
+                    (prev.playerBusyRounds ?? 0) +
+                    result.grantPlayerBusyRounds!,
+                }
+              })
+            }
+          }
+          return
+        }
+
         if (combatRef.current.status === 'fighting') {
           if (isPlayerCombatBusy(combatRef.current)) {
             appendLog('你正忙着调匀气息，无暇施展特技。')
@@ -323,6 +359,7 @@ export function useCommands(deps: CommandDeps) {
       roomEntities,
       roomId,
       setCombat,
+      setPlayer,
       setSkillBook,
       setWeaponState,
       skillBook,

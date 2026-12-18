@@ -16,6 +16,7 @@ import { getSkillDisplayName, getSkillType } from '@/lib/skillCatalog'
 import type { SkillsPayload } from '@/types/mud'
 import type { PlayerMudStats, PlayerSkillBook } from '@/types/player'
 import { approxSkillPower } from '@/lib/combatFormulas'
+import { computeIronClothAbsorb } from '@/lib/ironClothAbsorb'
 import {
   getWieldedEnableChannel,
   type PlayerWeaponState,
@@ -51,8 +52,16 @@ function approxBasicDamage(me: PlayerMudStats, str: number): number {
   return Math.max(0, dComb)
 }
 
-function approxBasicArmor(level: number): number {
-  return Math.max(0, Math.floor(level * 2.2))
+/** 对齐 score.c `basic_armor`：level 基底 + iron-cloth 吸收 */
+function approxBasicArmor(
+  level: number,
+  catalog: SkillsPayload | null,
+  skillBook: PlayerSkillBook,
+  applyIronCloth: number,
+): number {
+  const levelBase = Math.max(0, Math.floor(level * 2.2))
+  const icAbsorb = computeIronClothAbsorb(catalog, skillBook, applyIronCloth)
+  return levelBase + icAbsorb
 }
 
 function padName(s: string, w: number): string {
@@ -113,7 +122,7 @@ export function formatScoreLines(ctx: ScoreFormatContext): string[] {
   const magicPts = Math.floor(dodgePts * 0.85 + me.level * 2)
 
   const kill = approxBasicDamage(me, str)
-  const armor = approxBasicArmor(me.level)
+  const armor = approxBasicArmor(me.level, catalog, skillBook, me.applyIronCloth ?? 0)
   const armorStr = `${armor}+0`
 
   const parrySkillType = getSkillType(catalog, parrySkillId)
