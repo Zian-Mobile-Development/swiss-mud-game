@@ -1,0 +1,12 @@
+{
+  "name": "@fengyun/engine",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./power": "./power.ts"
+  },
+  "dependencies": {
+    "@fengyun/protocol": "*"
+  }
+}

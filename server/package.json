@@ -1,0 +1,22 @@
+{
+  "name": "fengyun-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env.local --experimental-strip-types main.ts",
+    "test": "node --experimental-strip-types --test game.test.ts persistence.test.ts combat.test.ts",
+    "check": "tsc --noEmit --target es2023 --module nodenext --allowImportingTsExtensions --strict --skipLibCheck main.ts game.test.ts persistence.test.ts combat.test.ts"
+  },
+  "dependencies": {
+    "@fastify/websocket": "^11.3.8",
+    "@fengyun/engine": "*",
+    "@fengyun/protocol": "*",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "typescript": "5.9",
+    "zod": "^4.6.7"
+  }
+}

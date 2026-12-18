@@ -4,11 +4,12 @@ import { Button } from '@/components/ui/Button'
 type Props = {
   onSubmit: (raw: string) => void
   disabled?: boolean
+  placeholder?: string
 }
 
 const MAX_HISTORY = 500
 
-export function CommandInput({ onSubmit, disabled }: Props) {
+export function CommandInput({ onSubmit, disabled, placeholder }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const historyRef = useRef<string[]>([])
   /** null = 未翻阅历史；否则为 historyRef 中的下标 */
@@ -104,7 +105,7 @@ export function CommandInput({ onSubmit, disabled }: Props) {
             resetHistoryBrowse()
           }
         }}
-        placeholder="输入指令，如 hp、perform shouzijue"
+        placeholder={placeholder ?? '输入指令，如 hp、perform shouzijue'}
         className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-700 focus:outline-none disabled:opacity-50"
       />
       <Button type="submit" variant="submit" disabled={disabled}>

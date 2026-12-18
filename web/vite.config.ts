@@ -8,6 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 // https://vite.dev/config/
 export default defineConfig({
+  server: { proxy: { '/world': { target: 'http://127.0.0.1:3100', ws: true } } },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

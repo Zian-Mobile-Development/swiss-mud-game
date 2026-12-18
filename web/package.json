@@ -11,6 +11,9 @@
     "sync-data": "mkdir -p public/data && cp ../map/rooms.json ../map/skills.json ../map/npc.json ../map/objects.json public/data/"
   },
   "dependencies": {
+    "@fengyun/engine": "*",
+    "@fengyun/protocol": "*",
+    "@supabase/supabase-js": "^2.120.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"
   },
